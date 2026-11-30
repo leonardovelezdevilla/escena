@@ -18,14 +18,22 @@
   .col.izq { overflow: auto; }
   .marco { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 16/9; }
   .marco img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; }
-  .marco.herr { cursor: crosshair; }
-  #subPrev { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); max-width: 80%; z-index: 7; background: rgba(8,12,18,.82); color: #fff;
-    font-size: clamp(11px, 1.6vw, 18px); line-height: 1.35; padding: 3px 10px; border-radius: 6px; text-align: center; opacity: 0; transition: opacity .3s; pointer-events: none; }
-  #subPrev.ver { opacity: 1; }
-  #ahoraMedia { position: absolute; inset: 0; z-index: 3; display: none; background: #000; }
-  #ahoraMedia.ver { display: block; }
-  #ahoraMedia video, #ahoraMedia iframe { width: 100%; height: 100%; border: 0; display: block; object-fit: contain; background: #000; pointer-events: none; }
-  #ahoraMedia iframe { background: #fff; }
+  .marco.herr #lienzo { cursor: crosshair; }
+  #espejo { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; pointer-events: none; z-index: 1; }
+  #actual { position: absolute; z-index: 2; display: none; }
+  .mia #actual { display: block; }
+  #lienzo { position: absolute; z-index: 5; }
+  .seg { display: inline-flex; background: #151d26; border: 1px solid #2e3f51; border-radius: 9px; padding: 3px; gap: 3px; }
+  .seg button { font: 600 13px "Segoe UI", system-ui; color: #c5d2dd; background: transparent; border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+  .seg button[aria-pressed="true"] { background: #e9eef2; color: #10161d; }
+  .escenas { display: flex; gap: 6px; margin-top: 8px; overflow-x: auto; padding-bottom: 2px; }
+  .escena { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 120px; max-width: 200px; text-align: left;
+    font: 600 13px "Segoe UI", system-ui; color: #e9eef2; background: #18212b; border: 2px solid #2e3f51; border-radius: 8px; padding: 7px 10px; cursor: pointer; }
+  .escena small { font-weight: 400; font-size: 11px; color: #8ea2b4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .escena span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .escena:hover { border-color: #4a6178; }
+  .escena[aria-pressed="true"] { border-color: #ef6b5b; background: #2a1d1b; }
+  .escena[aria-pressed="true"] small::before { content: "● "; color: #ef6b5b; }
   .etq { font-size: 12px; color: #8ea2b4; margin: 0 0 4px; }
   #notas { flex: 1; overflow: auto; background: #18212b; border-radius: 8px; padding: 16px 18px; line-height: 1.55; white-space: pre-wrap; font-size: var(--fs, 20px); min-height: 110px; }
   #notas.vacias { color: #6f8293; font-style: italic; }
@@ -97,9 +105,21 @@
 </header>
 <main>
   <div class="col izq">
-    <div><div class="fila" style="margin-bottom:4px"><p class="etq" id="ahoraEtq" style="margin:0;flex:1">Ahora</p>
-      <button class="btn osc" id="bAlternar" type="button" hidden aria-pressed="false">Ver mi diapositiva</button></div>
-      <div class="marco" id="ahora"><img id="actual" alt="Lo que se muestra ahora"><div id="ahoraMedia"></div><div id="subPrev" aria-live="polite"></div></div></div>
+    <div>
+      <div class="fila" style="margin-bottom:6px">
+        <div class="seg" role="group" aria-label="Qué ves en el recuadro">
+          <button type="button" id="vPublico" aria-pressed="true">Lo que ve el público</button>
+          <button type="button" id="vMia" aria-pressed="false">Mi diapositiva</button>
+        </div>
+        <p class="etq" id="ahoraEtq" style="margin:0 0 0 auto"></p>
+      </div>
+      <div class="marco" id="ahora">
+        <iframe id="espejo" title="Lo que ve el público" tabindex="-1"></iframe>
+        <img id="actual" alt="Mi diapositiva">
+        <div id="lienzo"></div>
+      </div>
+      <div class="escenas" id="escenas" role="group" aria-label="Escenas: qué ve el público"></div>
+    </div>
     <div id="recBar" role="region" aria-label="Recurso abierto"><b id="recNom"></b><span id="recCtl" class="fila"></span><button class="btn osc" id="recVolver" type="button">Volver a la presentación</button></div>
     <div class="grupo" role="group" aria-label="Pizarra">
       <p class="etq">Pizarra: elige una herramienta y usa el mouse sobre la diapositiva de arriba</p>
@@ -188,7 +208,7 @@ const URLS = urlsDeSlides(P), N = URLS.length, sinCam = P.camara.modo === "ningu
 const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null, color: "#E53935", pizarra: false, captura: false };
 const ch = canal(id);
 const enviar = () => { ch.postMessage({ t: "estado", s: { ...S } }); aMoviles(); };
-const piz = new Pizarra($("#ahora"));
+const piz = new Pizarra($("#lienzo"));
 
 // ---------- expositores con indicador de conexión ----------
 let conexion = E.map(() => null);
@@ -206,7 +226,7 @@ P.recursos.forEach((r) => {
   b.onclick = () => { S.recurso = S.recurso?.id === r.id ? null : { id: r.id, pag: 0 }; S.web = null; S.video = null; pintar(); enviar(); };
   $("#recursos").appendChild(b);
 });
-$("#gRec").hidden = !P.recursos.length;
+$("#gRec").hidden = true; // los recursos se eligen en la barra de escenas
 P.encuestas.forEach((q) => {
   const b = document.createElement("button"); b.type = "button"; b.className = "btn osc"; b.dataset.q = q.id; b.textContent = q.pregunta;
   b.onclick = async () => { S.encuesta = S.encuesta === q.id ? null : q.id; pintar(); enviar(); if (S.encuesta) await asegurarPeer(); enviarResultados(); };
@@ -219,44 +239,43 @@ const recImgURL = new Map();
 const urlPag = (r, k) => { const key = r.id + k; if (!recImgURL.has(key)) recImgURL.set(key, URL.createObjectURL(r.paginas[k])); return recImgURL.get(key); };
 let vprog = { cur: 0, dur: 0, play: false }, ultimaVista = "";
 
-// ---------- vista previa de lo que ve el público (video, YouTube, página o pestaña en vivo) ----------
-let verMiDiapo = false, mediaClave = "", ytPrev = null;
-const ytEmbedPrev = (u) => { const m = u.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/); return m ? `https://www.youtube.com/embed/${m[1]}?enablejsapi=1&mute=1&controls=0&rel=0&modestbranding=1` : u; };
-const vidURL = new Map();
-function pintarMedia() {
-  const M = $("#ahoraMedia"), r = recurso();
-  const fuente = S.captura && capStream ? "captura" : r && ["video", "youtube", "web"].includes(r.tipo) ? r.id : S.web ? "web:" + S.web : "";
-  $("#bAlternar").hidden = !fuente;
-  $("#bAlternar").textContent = verMiDiapo ? "Ver lo que ve el público" : "Ver mi diapositiva";
-  $("#bAlternar").setAttribute("aria-pressed", String(verMiDiapo));
-  if (!fuente) { verMiDiapo = false; M.classList.remove("ver"); if (mediaClave) { M.innerHTML = ""; mediaClave = ""; ytPrev = null; } return; }
-  if (fuente !== mediaClave) {
-    mediaClave = fuente; ytPrev = null;
-    if (fuente === "captura") { M.innerHTML = "<video muted playsinline autoplay></video>"; M.firstChild.srcObject = capStream; }
-    else if (fuente.startsWith("web:")) M.innerHTML = `<iframe title="Vista previa"></iframe>`, (M.firstChild.src = S.web);
-    else if (r.tipo === "video") { if (!vidURL.has(r.id)) vidURL.set(r.id, URL.createObjectURL(r.blob)); M.innerHTML = "<video muted playsinline preload=\"auto\"></video>"; M.firstChild.src = vidURL.get(r.id); }
-    else if (r.tipo === "youtube") { M.innerHTML = `<iframe title="Vista previa de YouTube" allow="autoplay"></iframe>`; M.firstChild.src = ytEmbedPrev(r.url); ytPrev = M.firstChild; }
-    else { M.innerHTML = `<iframe title="Vista previa"></iframe>`; M.firstChild.src = r.url; }
-  }
-  M.classList.toggle("ver", !verMiDiapo);
+// ---------- espejo de lo que ve el público y escenas ----------
+let verMiDiapo = false;
+$("#espejo").src = "./pantalla.html?espejo=1&id=" + encodeURIComponent(id);
+// el lienzo para dibujar y «Mi diapositiva» ocupan el mismo lugar que la diapositiva en la ventana compartida
+function rectDiapo() { return sinCam || S.diseno !== "lado" ? { x: 0, y: 0, w: 100, h: 100 } : { x: 2, y: 8.5, w: 80, h: 80 }; }
+function pintarVista() {
+  const r = rectDiapo(), pos = { left: r.x + "%", top: r.y + "%", width: r.w + "%", height: r.h + "%" };
+  Object.assign($("#lienzo").style, pos); Object.assign($("#actual").style, pos);
+  $("#ahora").classList.toggle("mia", verMiDiapo);
+  $("#ahora").style.background = verMiDiapo ? "#000" : P.tema.fondo;
+  $("#vPublico").setAttribute("aria-pressed", String(!verMiDiapo)); $("#vMia").setAttribute("aria-pressed", String(verMiDiapo));
+  // en «Lo que ve el público» el espejo ya dibuja todo; en «Mi diapositiva» se muestran los trazos propios
+  [piz.cv, piz.hoja, piz.punto].forEach((el) => (el.style.visibility = verMiDiapo ? "visible" : "hidden"));
 }
-function sincronizarPrevia(cur, play) {
-  const v = $("#ahoraMedia video"); if (!v || mediaClave === "captura") return;
-  if (Math.abs(v.currentTime - cur) > 0.5) v.currentTime = cur;
-  if (play && v.paused) v.play().catch(() => {}); else if (!play && !v.paused) v.pause();
+$("#vPublico").onclick = () => { verMiDiapo = false; pintarVista(); };
+$("#vMia").onclick = () => { verMiDiapo = true; pintarVista(); };
+function escenas() {
+  const E2 = $("#escenas"), r = recurso(), lista = [];
+  lista.push({ k: "diapo", t: "Diapositivas", s: `Diapositiva ${S.slide + 1} de ${N}`, on: !S.recurso && !S.web && !S.captura && !S.pizarra, fn: () => { S.recurso = null; S.web = null; S.video = null; S.captura = false; S.pizarra = false; } });
+  P.recursos.forEach((x) => lista.push({ k: x.id, t: x.nombre, s: { pdf: "Documento", imagen: "Imágenes", video: "Video", youtube: "YouTube", web: "Página" }[x.tipo], on: S.recurso?.id === x.id && !S.captura,
+    fn: () => { S.recurso = S.recurso?.id === x.id ? S.recurso : { id: x.id, pag: 0 }; S.web = null; S.captura = false; S.pizarra = false; if (S.recurso.id !== x.id) S.video = null; } }));
+  if (S.web) lista.push({ k: "web", t: "Página enlazada", s: S.web.replace(/^https?:\/\//, ""), on: !S.captura, fn: () => { S.captura = false; } });
+  if (capStream) lista.push({ k: "cap", t: "Pestaña en vivo", s: "Tu navegador", on: S.captura, fn: () => { if (!(win && !win.closed)) { $("#capEstado").textContent = "Primero abre la ventana para compartir."; return false; } S.captura = true; } });
+  lista.push({ k: "hoja", t: "Hoja en blanco", s: "Para explicar", on: S.pizarra && !S.captura, fn: () => { S.pizarra = true; S.captura = false; } });
+  E2.innerHTML = "";
+  lista.forEach((e) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "escena"; b.setAttribute("aria-pressed", String(!!e.on));
+    b.innerHTML = `<span>${esc(e.t)}</span><small>${esc(e.s || "")}</small>`;
+    b.onclick = () => { if (e.fn() === false) return; verMiDiapo = false; pintar(); enviar(); };
+    E2.appendChild(b);
+  });
+  $("#ahoraEtq").textContent = S.captura ? "El público ve: tu pestaña en vivo" : r ? "El público ve: " + r.nombre : S.web ? "El público ve: página enlazada" : S.pizarra ? "El público ve: hoja en blanco" : "";
 }
-function comandoYouTubePrevia() {
-  if (!ytPrev || !S.video) return;
-  const cmd = (func, args = []) => ytPrev.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
-  if (S.video.t != null) cmd("seekTo", [S.video.t, true]);
-  cmd(S.video.play ? "playVideo" : "pauseVideo");
-}
-$("#bAlternar").onclick = () => { verMiDiapo = !verMiDiapo; pintarMedia(); };
 
 function pintar() {
   const r = recurso();
   $("#actual").src = r?.paginas?.length ? urlPag(r, S.recurso.pag || 0) : URLS[S.slide];
-  $("#ahoraEtq").textContent = r ? "Ahora: " + r.nombre : S.web ? "Ahora: página enlazada" : "Ahora";
   const vista = S.pizarra ? "hoja" : S.slide + "|" + (S.recurso ? S.recurso.id + ":" + (S.recurso.pag || 0) : "");
   if (vista !== ultimaVista) { ultimaVista = vista; piz.verVista(vista); }
   const s = $("#sig");
@@ -283,7 +302,7 @@ function pintar() {
   $("#ahora").classList.toggle("herr", S.herr !== "ninguna");
   $("#recursos").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S.recurso?.id === b.dataset.r)));
   $("#encuestas").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S.encuesta === b.dataset.q)));
-  pintarMedia();
+  pintarVista(); escenas();
   const bar = $("#recBar"), ctl = $("#recCtl");
   bar.classList.toggle("ver", !!(r || S.web));
   $("#recNom").textContent = r ? r.nombre : S.web ? "Página: " + S.web : "";
@@ -298,7 +317,7 @@ function pintar() {
 }
 const btn = (t, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn osc"; b.textContent = t; b.onclick = fn; return b; };
 let vn = 0;
-const video = (play, t = null) => { S.video = { play, t, n: Date.now() + ++vn }; pintar(); enviar(); comandoYouTubePrevia(); };
+const video = (play, t = null) => { S.video = { play, t, n: Date.now() + ++vn }; pintar(); enviar(); };
 function pagina(d) { const r = recurso(); if (r?.paginas?.length) { S.recurso = { ...S.recurso, pag: Math.max(0, Math.min(r.paginas.length - 1, (S.recurso.pag || 0) + d)) }; pintar(); enviar(); } }
 function ir(i) {
   S.slide = Math.max(0, Math.min(N - 1, i));
@@ -310,12 +329,12 @@ const cerrarOverlay = () => { S.web = null; S.recurso = null; S.video = null; pi
 
 ch.onmessage = ({ data }) => {
   if (data.t === "estado") { Object.assign(S, data.s); P.camara.pos = S.camPos; if (!capStream) S.captura = false; pintar(); pintarCaptura(); aMoviles(); }
-  else if (data.t === "hola-pantalla") { enviar(); enviarResultados(); }
+  else if (data.t === "hola-pantalla" || data.t === "hola-espejo") { enviar(); enviarResultados(); }
   else if (data.t === "conexion") { conexion = data.estados; pintar(); }
   else if (data.t === "latido") { latido = Date.now(); }
   else if (data.t === "laser") piz.laser(data.x, data.y);
   else if (data.t === "dibujo") piz.op(data.o);
-  else if (data.t === "vprog") { vprog = data; const el = $("#vTiempo"); if (el) el.textContent = hora(data.cur) + " / " + hora(data.dur); sincronizarPrevia(data.cur, data.play); }
+  else if (data.t === "vprog") { vprog = data; const el = $("#vTiempo"); if (el) el.textContent = hora(data.cur) + " / " + hora(data.dur); }
 };
 ch.postMessage({ t: "hola-presentador" });
 if (sinCam) ["#bCam", "#bDis", "#exps"].forEach((q) => ($(q).hidden = true));
@@ -348,7 +367,7 @@ COLORES.forEach((c) => { const b = document.createElement("button"); b.type = "b
   b.onclick = () => { S.color = c; pintar(); enviar(); }; $("#colores").appendChild(b); });
 const herr = (h) => { S.herr = S.herr === h ? "ninguna" : h; if (S.herr !== "laser") { piz.laser(null); ch.postMessage({ t: "laser", x: null }); } pintar(); enviar(); };
 $("#herrs").querySelectorAll("button").forEach((b) => (b.onclick = () => herr(b.dataset.h)));
-const lapiz = conectarPizarra($("#ahora"), piz, () => S, (o) => ch.postMessage(o.t === "laser" ? o : { t: "dibujo", o }));
+const lapiz = conectarPizarra($("#lienzo"), piz, () => S, (o) => ch.postMessage(o.t === "laser" ? o : { t: "dibujo", o }));
 $("#hDeshacer").onclick = () => lapiz.deshacer();
 $("#hBorrar").onclick = () => lapiz.limpiar();
 $("#hHoja").onclick = () => { S.pizarra = !S.pizarra; pintar(); enviar(); };
@@ -384,7 +403,7 @@ function pintarCaptura() {
   $("#capPrev").classList.toggle("publico", S.captura);
   $("#capPriv").textContent = S.captura ? "El público ve esto" : "Solo tú ves esto";
   $("#capEstado").textContent = capStream ? (S.captura ? "En pantalla" : "Lista, oculta al público") : "";
-  pintarMedia();
+  escenas();
 }
 $("#capElegir").onclick = elegirCaptura;
 $("#capTerminar").onclick = terminarCaptura;
@@ -456,7 +475,7 @@ $("#bSub").onclick = () => {
   } else { rec?.stop(); ch.postMessage({ t: "sub", texto: "" }); verSub(""); }
 };
 
-function verSub(txt) { const s = $("#subPrev"); s.textContent = txt; s.classList.toggle("ver", !!txt); clearTimeout(s.t); s.t = setTimeout(() => s.classList.remove("ver"), 4000); }
+function verSub() { /* el espejo de «Lo que ve el público» ya muestra los subtítulos */ }
 
 // ---------- grabar la presentación ----------
 let grab = null;

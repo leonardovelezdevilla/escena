@@ -95,6 +95,9 @@
   .control #bar { display: none; }
   #bar button { font: 600 14px "Segoe UI", system-ui; color: #fff; background: rgba(255,255,255,.12); border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; min-height: 36px; white-space: nowrap; }
   #bar button:hover, #bar button:focus-visible { background: var(--acento); outline: none; }
+  .espejo, .espejo * { pointer-events: none !important; cursor: default !important; }
+  .espejo #bar { display: none; }
+  .cam .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #34495a; color: #dbe5ee; font: 600 2.2cqw "Segoe UI", system-ui; }
   #cuenta { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
 </style>
 </head>
@@ -131,7 +134,10 @@ import { db, canal, geometria, enlaceVista, urlsDeSlides, normalizar, Pizarra, c
 import { desenfocar } from "./js/desenfoque.js";
 
 const qs = new URLSearchParams(location.search), id = qs.get("id");
-if (qs.get("control") === "1") document.body.classList.add("control");
+// espejo=1: copia muda dentro de la vista del presentador (no envía nada, no usa cámaras)
+const espejo = qs.get("espejo") === "1";
+if (qs.get("control") === "1" || espejo) document.body.classList.add("control");
+if (espejo) document.body.classList.add("espejo");
 const stage = $("#stage"), box = $("#box");
 const P0 = id && await db.leer(id);
 if (!P0 || !P0.slides.length) {
@@ -150,7 +156,7 @@ URLS.forEach((u) => { const i = new Image(); i.src = u; });
 
 const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null, color: "#E53935", pizarra: false, captura: false };
 const ch = canal(id);
-const enviar = () => ch.postMessage({ t: "estado", s: { ...S } });
+const enviar = espejo ? () => {} : () => ch.postMessage({ t: "estado", s: { ...S } });
 
 // ---------- pizarra ----------
 const piz = new Pizarra(box);
@@ -158,11 +164,15 @@ const lapiz = conectarPizarra(box, piz, () => S, (o) => ch.postMessage(o.t === "
 
 // ---------- cámaras y su estado de conexión ----------
 const conexion = E.map(() => null);
-const avisaCon = () => ch.postMessage({ t: "conexion", estados: conexion });
+const avisaCon = espejo ? () => {} : () => ch.postMessage({ t: "conexion", estados: conexion });
 const camEls = E.map((e, i) => {
   const d = document.createElement("div"); d.className = "cam " + P.camara.forma;
   let frame = null;
-  if (e.fuente === "local") {
+  if (espejo) {
+    const ph = document.createElement("div"); ph.className = "ph";
+    ph.textContent = e.nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join("");
+    d.appendChild(ph);
+  } else if (e.fuente === "local") {
     const v = document.createElement("video"); v.autoplay = true; v.muted = true; v.playsInline = true; d.appendChild(v);
     navigator.mediaDevices?.getUserMedia({ video: { width: 1280, height: 720 }, audio: false })
       .then(async (s) => {
@@ -197,7 +207,7 @@ addEventListener("message", (ev) => {
   else if (ev.data.action === "guest-connected") ok = true;
   if (ok !== null && ok !== conexion[k]) { conexion[k] = ok; avisaCon(); }
 });
-setInterval(() => camEls.forEach((c) => c.frame?.contentWindow?.postMessage({ getStreamIDs: true }, "*")), 3000);
+if (!espejo) setInterval(() => camEls.forEach((c) => c.frame?.contentWindow?.postMessage({ getStreamIDs: true }, "*")), 3000);
 
 // ---------- recursos (otro PDF, imagen, video, YouTube o web) ----------
 const recURL = new Map();
@@ -215,8 +225,8 @@ function pintarRecurso() {
     else if (r.tipo === "video") C.innerHTML = `<video playsinline preload="auto"></video>`;
     else C.innerHTML = `<iframe title="${esc(r.nombre)}" allow="autoplay; fullscreen; encrypted-media"></iframe>`;
     const v = C.querySelector("video");
-    if (v) { v.src = urlRec(r, "v"); const prog = () => ch.postMessage({ t: "vprog", cur: v.currentTime, dur: v.duration || 0, play: !v.paused }); v.ontimeupdate = v.onpause = v.onplay = v.onended = prog; }
-    const f = C.querySelector("iframe"); if (f) f.src = r.tipo === "youtube" ? ytEmbed(r.url) : r.url;
+    if (v) { v.src = urlRec(r, "v"); if (espejo) v.muted = true; const prog = () => !espejo && ch.postMessage({ t: "vprog", cur: v.currentTime, dur: v.duration || 0, play: !v.paused }); v.ontimeupdate = v.onpause = v.onplay = v.onended = prog; }
+    const f = C.querySelector("iframe"); if (f) f.src = r.tipo === "youtube" ? ytEmbed(r.url) + (espejo ? "&mute=1" : "") : r.url;
   }
   if (r.paginas?.length) { C.querySelector("img").src = urlRec(r, Math.min(pag, r.paginas.length - 1)); $("#recPag").textContent = r.paginas.length > 1 ? `${pag + 1} / ${r.paginas.length}` : ""; }
   else $("#recPag").textContent = "";
@@ -237,7 +247,7 @@ function pintarCaptura() {
   const c = $("#cap"), v = c.querySelector("video"), av = $("#capAviso");
   c.classList.toggle("ver", !!S.captura);
   if (!S.captura) return;
-  let st = null; try { st = window.opener?.capturaEscena || null; } catch {}
+  let st = null; try { st = (espejo ? window.parent : window.opener)?.capturaEscena || null; } catch {}
   if (st && v.srcObject !== st) { v.srcObject = st; v.play().catch(() => {}); }
   av.classList.toggle("ver", !st);
   av.textContent = st ? "" : "Para mostrar una pestaña, abre esta ventana con «Abrir ventana para compartir» desde la vista del presentador.";
@@ -323,8 +333,8 @@ ch.onmessage = ({ data }) => {
   else if (data.t === "reaccion") reaccion(data.e);
   else if (data.t === "sub") { const s = $("#sub"); s.textContent = data.texto; s.classList.toggle("ver", !!data.texto); clearTimeout(s.t); s.t = setTimeout(() => s.classList.remove("ver"), 4000); }
 };
-ch.postMessage({ t: "hola-pantalla" });
-setInterval(() => ch.postMessage({ t: "latido" }), 2000);
+if (espejo) ch.postMessage({ t: "hola-espejo" });
+else { ch.postMessage({ t: "hola-pantalla" }); setInterval(() => ch.postMessage({ t: "latido" }), 2000); }
 
 // reacciones del público: suben flotando desde la esquina inferior derecha de la diapositiva
 function reaccion(e) {
@@ -361,7 +371,7 @@ addEventListener("pointermove", (ev) => {
 });
 addEventListener("pointerup", () => { if (!arr) return; arr.d.classList.remove("arrastrando"); arr = null; guardarPos(); });
 let tPos;
-function guardarPos() { enviar(); clearTimeout(tPos); tPos = setTimeout(async () => { const p = await db.leer(id); if (p) { p.camara.pos = S.camPos; await db.guardar(p); } }, 500); }
+function guardarPos() { if (espejo) return; enviar(); clearTimeout(tPos); tPos = setTimeout(async () => { const p = await db.leer(id); if (p) { p.camara.pos = S.camPos; await db.guardar(p); } }, 500); }
 
 const herr = (h) => { S.herr = S.herr === h ? "ninguna" : h; if (S.herr !== "laser") { piz.laser(null); ch.postMessage({ t: "laser", x: null }); } pintar(); enviar(); };
 const acciones = {
@@ -377,7 +387,7 @@ $("#bLaser").onclick = () => herr("laser"); $("#bRes").onclick = () => herr("lap
 $("#chipVolver").onclick = cerrarOverlay;
 $("#chipNueva").onclick = () => { const r = S.recurso && P.recursos.find((x) => x.id === S.recurso.id); const u = S.web || r?.url; if (u) open(u, "_blank", "noopener"); };
 addEventListener("keydown", (e) => {
-  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (espejo || e.altKey || e.ctrlKey || e.metaKey) return;
   const k = e.key.toLowerCase();
   if (["arrowright", "pagedown", " ", "enter"].includes(k)) { e.preventDefault(); acciones.next(); }
   else if (["arrowleft", "pageup", "backspace"].includes(k)) { e.preventDefault(); acciones.prev(); }
