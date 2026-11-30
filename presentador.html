@@ -177,6 +177,7 @@
   <button class="btn osc" id="bCam" type="button" aria-pressed="true">Cámaras</button>
   <button class="btn osc" id="bDis" type="button">Cambiar diseño</button>
   <button class="btn osc" id="bPosReset" type="button" hidden title="Vuelve la cámara a su esquina y tamaño originales">Restablecer cámara</button>
+  <button class="btn osc" id="abrirTab" type="button" title="Ábrela como pestaña normal: en Meet o Zoom compártela con «Pestaña de Chrome» y sigue funcionando aunque la tapes">Abrir como pestaña</button>
   <button class="btn" id="abrir" type="button">Abrir ventana para compartir</button>
 </footer>
 <div id="salto"></div>
@@ -360,6 +361,10 @@ $("#bLinkPub").onclick = async () => {
 };
 $("#bOcultarPreg").onclick = () => { S.pregunta = null; pintar(); enviar(); };
 let win = null;
+$("#abrirTab").onclick = () => {
+  if (win && !win.closed) { win.focus(); return; }
+  win = open("./pantalla.html?control=1&id=" + id, "escena-" + id);
+};
 $("#abrir").onclick = () => {
   if (win && !win.closed) { win.focus(); return; }
   win = open("./pantalla.html?control=1&id=" + id, "escena-" + id, "popup,width=1280,height=760");
