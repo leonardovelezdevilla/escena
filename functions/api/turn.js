@@ -5,15 +5,18 @@ export async function onRequestGet({ env }) {
   const id = String(env.TURN_KEY_ID || "").trim(), token = String(env.TURN_KEY_API_TOKEN || "").trim();
   if (!id || !token) return new Response(JSON.stringify({ iceServers: [], motivo: "faltan-variables" }), { headers: cab });
   try {
-    const r = await fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/generate-ice-servers`, {
+    const pedir = (ruta) => fetch(`https://rtc.live.cloudflare.com/v1/turn/keys/${id}/credentials/${ruta}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       body: JSON.stringify({ ttl: 86400 }),
     });
+    let r = await pedir("generate-ice-servers");
+    if (r.status === 404) r = await pedir("generate");
     if (!r.ok) return new Response(JSON.stringify({ iceServers: [], motivo: "cloudflare-" + r.status }), { headers: cab });
     const d = await r.json();
+    const lista = Array.isArray(d.iceServers) ? d.iceServers : d.iceServers ? [d.iceServers] : [];
     // el puerto 53 puede demorar en navegadores: se filtra
-    const ice = (d.iceServers || []).map((s) => ({ ...s, urls: [].concat(s.urls).filter((u) => !/:53(\?|$)/.test(u)) }));
+    const ice = lista.map((x) => ({ ...x, urls: [].concat(x.urls).filter((u) => !/:53(\?|$)/.test(u)) }));
     return new Response(JSON.stringify({ iceServers: ice }), { headers: cab });
   } catch {
     return new Response(JSON.stringify({ iceServers: [], motivo: "sin-respuesta" }), { headers: cab });
