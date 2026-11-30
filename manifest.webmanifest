@@ -1,0 +1,16 @@
+{
+  "name": "Escena · Presentaciones con cámara",
+  "short_name": "Escena",
+  "description": "Presenta tus diapositivas con tu cámara y la de tu equipo en Teams, Meet o Zoom.",
+  "lang": "es",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0B2545",
+  "icons": [
+    { "src": "img/icono-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icono-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icono-512-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

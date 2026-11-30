@@ -2,6 +2,9 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./img/icono-192.png">
+<meta name="theme-color" content="#0B2545">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Escena · Presentaciones con cámara</title>
 <meta name="description" content="Presenta tus diapositivas con tu cámara y la de tus compañeros en el mismo espacio, para Teams, Meet o Zoom.">
@@ -79,6 +82,7 @@
 <body>
 <header class="top"><div class="wrap">
   <a class="marca" href="./"><i aria-hidden="true"></i>Escena</a><span class="sp"></span>
+  <button class="btn sec" id="bInstalar" type="button" hidden>Instalar app</button>
   <a href="./guia.html">Guía de uso</a>
 </div></header>
 
@@ -520,6 +524,10 @@ $("#bVolver").onclick = () => (location.hash = "");
 $("#bPresentar").onclick = () => presentar(P);
 $("#bProbar").onclick = () => { if (!P.slides.length) return aviso("Primero sube el PDF."); open("./pantalla.html?id=" + P.id, "_blank"); };
 ruta();
+let pedirInstalar = null;
+addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); pedirInstalar = e; $("#bInstalar").hidden = false; });
+$("#bInstalar").onclick = async () => { if (!pedirInstalar) return; pedirInstalar.prompt(); await pedirInstalar.userChoice; pedirInstalar = null; $("#bInstalar").hidden = true; };
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(() => {});
 </script>
 </body>
 </html>

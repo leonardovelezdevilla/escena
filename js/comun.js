@@ -85,6 +85,14 @@ export function geometria(cam, n, activo) {
       const yy = y + k * (h + etiqueta + 2);
       cams.push({ x, y: yy, w, h, visible: uno ? i === activo : true, label: { x: 82.5, y: yy + h + 1.2, w: 16.5 } });
     }
+  } else if (cam.pos) {
+    // posición elegida arrastrando la cámara en la pantalla
+    w = Math.max(5, Math.min(32, cam.pos.w)); const h = (w / asp) * R;
+    const x0 = Math.max(0, Math.min(100 - w, cam.pos.x)), y = Math.max(0, Math.min(100 - h, cam.pos.y));
+    for (let i = 0; i < n; i++) {
+      const k = uno ? 0 : i, x = Math.min(100 - w, x0 + k * (w + 1.5));
+      cams.push({ x, y, w, h, visible: uno ? i === activo : true, label: { x: x - 3, y: y > 8 ? y - 4.4 : y + h + 1.2, w: w + 6 } });
+    }
   } else {
     const h = (w / asp) * R, m = 2.2;
     const der = cam.esquina.includes("derecha"), abajo = cam.esquina.includes("abajo");
@@ -153,3 +161,5 @@ export function qrSvg(texto) {
   return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
 }
 export const base = () => location.href.replace(/[^/]*([?#].*)?$/, "");
+
+export const REACCIONES = ["👏", "❤️", "😂", "😮", "👍", "🔥"];

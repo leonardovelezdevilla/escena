@@ -2,6 +2,9 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./img/icono-192.png">
+<meta name="theme-color" content="#0B2545">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Escena · Presentador</title>
 <link rel="stylesheet" href="./css/app.css">
@@ -50,6 +53,11 @@
   dialog td:first-child, dialog th:first-child { text-align: left; }
   #qrCel svg { width: 240px; height: 240px; background: #fff; border-radius: 8px; display: block; margin: 10px auto; }
   .tabla { max-height: 55vh; overflow: auto; }
+  .lista-preg { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .lista-preg:empty::before { content: "Las preguntas que envíe el público aparecerán aquí."; font-size: 13px; color: #6f8293; }
+  .preg { background: #1d2834; border-radius: 8px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; font-size: 15px; }
+  .preg span { flex: 1; } .preg small { color: #8ea2b4; display: block; font-size: 12px; }
+  .preg.vista { outline: 2px solid var(--acento, #13A89E); }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; overflow: auto; } body { overflow: auto; height: auto; } }
 </style>
 </head>
@@ -74,6 +82,11 @@
     </div>
     <div class="grupo" id="gRec" hidden><p class="etq">Recursos para saltar</p><div class="fila" id="recursos"></div></div>
     <div class="grupo" id="gEnc" hidden><p class="etq">Encuestas</p><div class="fila" id="encuestas"></div></div>
+    <div class="grupo"><p class="etq">Público</p>
+      <div class="fila"><button class="btn osc" id="bQrPub" type="button" aria-pressed="false">Mostrar QR del público</button>
+        <button class="btn osc" id="bOcultarPreg" type="button" hidden>Quitar pregunta de la pantalla</button>
+        <span id="reacs" class="etq" style="margin:0"></span></div>
+      <div id="preguntas" class="lista-preg"></div></div>
   </div>
   <div class="col">
     <div class="reloj"><span id="tiempo">00:00</span>
@@ -93,6 +106,7 @@
   <span class="sep"></span>
   <button class="btn osc" id="bCam" type="button" aria-pressed="true">Cámaras</button>
   <button class="btn osc" id="bDis" type="button">Cambiar diseño</button>
+  <button class="btn osc" id="bPosReset" type="button" hidden title="Vuelve la cámara a su esquina y tamaño originales">Restablecer cámara</button>
   <button class="btn" id="abrir" type="button">Abrir ventana para compartir</button>
 </footer>
 <div id="salto"></div>
@@ -107,7 +121,7 @@
 <script src="./vendor/qrcode.js"></script>
 <script src="./vendor/peerjs.min.js"></script>
 <script type="module">
-import { db, canal, urlsDeSlides, normalizar, Pizarra, pctDe, qrSvg, base, uid, hora, $, esc } from "./js/comun.js";
+import { db, canal, urlsDeSlides, normalizar, Pizarra, pctDe, qrSvg, base, uid, hora, REACCIONES, $, esc } from "./js/comun.js";
 const id = new URLSearchParams(location.search).get("id");
 const P0 = id && await db.leer(id);
 if (!P0) { document.body.innerHTML = '<p style="padding:30px">No se encontró la presentación en este navegador. <a href="./" style="color:#9fd">Ir a la biblioteca</a></p>'; throw 0; }
@@ -116,7 +130,7 @@ document.title = P.nombre + " · Presentador";
 $("#titulo").textContent = P.nombre;
 document.documentElement.style.setProperty("--acento", P.tema.acento);
 const URLS = urlsDeSlides(P), N = URLS.length, E = P.expositores;
-const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null };
+const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null };
 const ch = canal(id);
 const enviar = () => { ch.postMessage({ t: "estado", s: { ...S } }); aMoviles(); };
 const piz = new Pizarra($("#ahora"), "#FFD23F");
@@ -169,6 +183,10 @@ function pintar() {
   });
   $("#bCam").setAttribute("aria-pressed", String(S.cams));
   $("#bDis").textContent = S.diseno === "lado" ? "Diseño: cámara al costado" : "Diseño: cámara encima";
+  $("#bPosReset").hidden = !(S.diseno === "superpuesta" && S.camPos);
+  $("#bQrPub").setAttribute("aria-pressed", String(S.qrPublico));
+  $("#bOcultarPreg").hidden = !S.pregunta;
+  $("#preguntas").querySelectorAll(".preg").forEach((el) => el.classList.toggle("vista", S.pregunta?.id === el.dataset.id));
   $("#hLaser").setAttribute("aria-pressed", String(S.herr === "laser"));
   $("#hRes").setAttribute("aria-pressed", String(S.herr === "resaltar"));
   $("#ahora").classList.toggle("herr", S.herr !== "ninguna");
@@ -199,7 +217,7 @@ const avanzar = (d) => (recurso()?.paginas?.length > 1 ? pagina(d) : ir(S.slide 
 const cerrarOverlay = () => { S.web = null; S.recurso = null; S.video = null; pintar(); enviar(); };
 
 ch.onmessage = ({ data }) => {
-  if (data.t === "estado") { Object.assign(S, data.s); pintar(); aMoviles(); }
+  if (data.t === "estado") { Object.assign(S, data.s); P.camara.pos = S.camPos; pintar(); aMoviles(); }
   else if (data.t === "hola-pantalla") { enviar(); enviarResultados(); }
   else if (data.t === "conexion") { conexion = data.estados; pintar(); }
   else if (data.t === "laser") piz.laser(data.x, data.y);
@@ -214,6 +232,9 @@ $("#next").onclick = () => avanzar(1);
 $("#bCam").onclick = () => { S.cams = !S.cams; pintar(); enviar(); };
 $("#bDis").onclick = () => { S.diseno = S.diseno === "lado" ? "superpuesta" : "lado"; pintar(); enviar(); };
 $("#recVolver").onclick = cerrarOverlay;
+$("#bPosReset").onclick = async () => { S.camPos = null; P.camara.pos = null; pintar(); enviar(); const p = await db.leer(id); if (p) { p.camara.pos = null; await db.guardar(p); } };
+$("#bQrPub").onclick = async () => { S.qrPublico = !S.qrPublico; pintar(); enviar(); if (S.qrPublico) await asegurarPeer(); };
+$("#bOcultarPreg").onclick = () => { S.pregunta = null; pintar(); enviar(); };
 let win = null;
 $("#abrir").onclick = () => {
   if (win && !win.closed) { win.focus(); return; }
@@ -352,6 +373,13 @@ function recibir(c, d) {
     if (d.a === "next") avanzar(1); else if (d.a === "prev") avanzar(-1);
     else if (d.a === "exp" && d.i >= 0 && d.i < E.length) { S.activo = d.i; pintar(); enviar(); }
     else if (d.a === "volver") cerrarOverlay();
+  } else if (d.t === "pregunta") {
+    const texto = String(d.texto || "").trim().slice(0, 280), nombre = String(d.nombre || "").trim().slice(0, 40);
+    const ahora = Date.now(); if (!texto || ahora - (c.ultPreg || 0) < 8000) return; c.ultPreg = ahora;
+    agregarPregunta({ id: uid(6), texto, nombre }); c.send({ t: "preguntado" });
+  } else if (d.t === "reaccion") {
+    const ahora = Date.now(); if (!REACCIONES.includes(d.e) || ahora - (c.ultReac || 0) < 600) return; c.ultReac = ahora;
+    ch.postMessage({ t: "reaccion", e: d.e }); nReac++; $("#reacs").textContent = nReac + " reacciones";
   } else if (d.t === "voto") {
     const q = P.encuestas.find((x) => x.id === d.enc);
     if (!q || !(d.op >= 0 && d.op < q.opciones.length)) return;
@@ -373,6 +401,16 @@ $("#bCel").onclick = async () => {
 };
 $("#celCerrar").onclick = () => $("#dCel").close();
 $("#celCopiar").onclick = async () => { await navigator.clipboard.writeText(enlaceCel()); $("#celEstado").textContent = "Enlace copiado."; };
+
+// ---------- preguntas del público ----------
+let nReac = 0;
+function agregarPregunta(q) {
+  const el = document.createElement("div"); el.className = "preg"; el.dataset.id = q.id;
+  el.innerHTML = `<span>${esc(q.texto)}<small>${q.nombre ? esc(q.nombre) : "Anónimo"}</small></span>`;
+  el.append(btn("Mostrar", () => { S.pregunta = S.pregunta?.id === q.id ? null : q; pintar(); enviar(); }),
+    btn("Quitar", () => { if (S.pregunta?.id === q.id) { S.pregunta = null; enviar(); } el.remove(); pintar(); }));
+  $("#preguntas").prepend(el);
+}
 
 // ---------- teclado ----------
 let buf = "", bt;

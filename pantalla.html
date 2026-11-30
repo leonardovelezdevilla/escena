@@ -2,6 +2,9 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./img/icono-192.png">
+<meta name="theme-color" content="#0B2545">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Escena · Pantalla</title>
 <style>
@@ -17,9 +20,25 @@
          transition: left .35s ease, top .35s ease, width .35s ease, height .35s ease, opacity .3s ease;
          box-shadow: 0 0 0 .32cqw var(--acento), 0 .5cqw 1.8cqw rgba(0,0,0,.35); }
   .cam.circulo { border-radius: 50%; } .cam.redondeado { border-radius: 1.2cqw; } .cam.rectangulo { border-radius: 0; }
-  .cam iframe, .cam video { position: absolute; border: 0; pointer-events: none; }
+  .cam iframe, .cam video, .cam canvas { position: absolute; border: 0; pointer-events: none; }
   .cam iframe { inset: -12%; width: 124%; height: 124%; }
-  .cam video { inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cam video, .cam canvas { inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .superpuesta .cam { cursor: grab; touch-action: none; }
+  .superpuesta .cam.arrastrando { cursor: grabbing; transition: opacity .3s ease; }
+  .superpuesta .cam::after { content: ""; position: absolute; right: 6%; bottom: 6%; width: 14%; aspect-ratio: 1; border-right: .25cqw solid rgba(255,255,255,.85); border-bottom: .25cqw solid rgba(255,255,255,.85); opacity: 0; transition: opacity .2s; }
+  .superpuesta .cam:hover::after { opacity: 1; }
+  .control .cam::after { display: none; }
+  /* público: QR, pregunta destacada y reacciones */
+  #qrPub { position: absolute; left: 1.4%; bottom: 2.4%; z-index: 8; background: #fff; color: #17212B; border-radius: .8cqw; padding: .7cqw; width: 11%; text-align: center; font-size: .75cqw; line-height: 1.25; box-shadow: 0 .4cqw 1.6cqw rgba(0,0,0,.25); display: none; }
+  #qrPub.ver { display: block; }
+  #qrPub svg { width: 100%; height: auto; display: block; margin-bottom: .3cqw; }
+  #preg { position: absolute; left: 5%; right: 5%; top: 4%; z-index: 8; background: rgba(255,255,255,.97); color: #17212B; border-left: .5cqw solid var(--acento);
+          border-radius: .6cqw; padding: 1.2cqw 1.6cqw; font-size: 1.9cqw; line-height: 1.35; box-shadow: 0 .5cqw 2cqw rgba(0,0,0,.25); display: none; }
+  #preg.ver { display: block; }
+  #preg small { display: block; font-size: 1cqw; color: #5B6976; margin-bottom: .4cqw; }
+  .reac { position: absolute; z-index: 9; font-size: 2.6cqw; pointer-events: none; animation: sube 2.6s ease-out forwards; }
+  @keyframes sube { 0% { transform: translateY(0) scale(.6); opacity: 0; } 12% { opacity: 1; transform: translateY(-1cqw) scale(1.1); } 100% { transform: translateY(-16cqw) scale(1); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .reac { animation: aparece 2s ease forwards; } @keyframes aparece { 0%, 70% { opacity: 1; } 100% { opacity: 0; } } }
   .cam.oculta, .nom.oculta { opacity: 0; pointer-events: none; }
   .apagadas .cam, .apagadas .nom { opacity: 0 !important; }
   .nom { position: absolute; z-index: 3; text-align: center; color: #fff; font-size: 1.05cqw; line-height: 1.3; transition: opacity .3s, top .35s, left .35s; text-shadow: 0 1px 3px rgba(0,0,0,.5); }
@@ -83,6 +102,7 @@
     <div id="rec"><div id="recCont"></div><span id="recPag"></span></div>
     <div id="web"><iframe title="Página enlazada" allow="autoplay; fullscreen; clipboard-write"></iframe></div>
     <div class="chip" id="chip" hidden><button id="chipNueva" type="button">Abrir en pestaña nueva</button><button id="chipVolver" type="button">Volver a la presentación</button></div>
+    <div id="qrPub"></div><div id="preg"><small id="pregDe"></small><span id="pregTxt"></span></div>
     <div id="enc"><div><h2 id="encP"></h2><div id="encBarras"></div><div id="encTot"></div></div><div id="encQr"></div></div>
   </div>
   <div id="cams"></div>
@@ -101,6 +121,7 @@
 <script src="./vendor/qrcode.js"></script>
 <script type="module">
 import { db, canal, geometria, enlaceVista, urlsDeSlides, normalizar, Pizarra, pctDe, qrSvg, base, uid, $, esc } from "./js/comun.js";
+import { desenfocar } from "./js/desenfoque.js";
 
 const qs = new URLSearchParams(location.search), id = qs.get("id");
 if (qs.get("control") === "1") document.body.classList.add("control");
@@ -119,7 +140,7 @@ $("#top").textContent = P.texto || "";
 const URLS = urlsDeSlides(P), N = URLS.length, E = P.expositores;
 URLS.forEach((u) => { const i = new Image(); i.src = u; });
 
-const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null };
+const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null };
 const ch = canal(id);
 const enviar = () => ch.postMessage({ t: "estado", s: { ...S } });
 
@@ -139,8 +160,12 @@ const camEls = E.map((e, i) => {
       .then(async (s) => {
         v.srcObject = s; conexion[i] = true; avisaCon();
         const tr = s.getVideoTracks()[0], cap = tr.getCapabilities?.() || {};
-        if (e.fondo === "desenfocado" && Array.isArray(cap.backgroundBlur) && cap.backgroundBlur.includes(true)) {
-          try { await tr.applyConstraints({ advanced: [{ backgroundBlur: true }] }); } catch {}
+        if (e.fondo === "desenfocado") {
+          let nativo = false;
+          if (Array.isArray(cap.backgroundBlur) && cap.backgroundBlur.includes(true)) {
+            try { await tr.applyConstraints({ advanced: [{ backgroundBlur: true }] }); nativo = true; } catch {}
+          }
+          if (!nativo) desenfocar(v).then((cv) => { d.appendChild(cv); v.style.visibility = "hidden"; }).catch((x) => console.warn("desenfoque", x));
         }
         addEventListener("pagehide", () => s.getTracks().forEach((x) => x.stop()));
       })
@@ -226,7 +251,7 @@ let ultimaVista = "";
 function pintar() {
   stage.className = S.diseno + (S.herr !== "ninguna" ? " conherr" : "");
   stage.classList.toggle("apagadas", !S.cams);
-  const g = geometria({ ...P.camara, diseno: S.diseno }, E.length, S.activo);
+  const g = geometria({ ...P.camara, diseno: S.diseno, pos: S.diseno === "superpuesta" ? S.camPos : null }, E.length, S.activo);
   pct(box, g.slide);
   camEls.forEach(({ d, n }, i) => {
     const c = g.cams[i]; pct(d, c);
@@ -247,6 +272,11 @@ function pintar() {
   const w = $("#web"), f = w.querySelector("iframe");
   if (S.web) { if (f.dataset.url !== S.web) { f.src = S.web; f.dataset.url = S.web; } w.classList.add("abierta"); } else w.classList.remove("abierta");
   pintarRecurso(); pintarEncuesta();
+  const qp = $("#qrPub"), urlPub = S.peer ? base() + "movil.html#v=" + S.peer : "";
+  qp.classList.toggle("ver", !!(S.qrPublico && urlPub && !S.encuesta));
+  if (S.qrPublico && urlPub && qp.dataset.url !== urlPub) { qp.dataset.url = urlPub; qp.innerHTML = qrSvg(urlPub) + "Escanea para preguntar o reaccionar"; }
+  $("#preg").classList.toggle("ver", !!S.pregunta);
+  if (S.pregunta) { $("#pregDe").textContent = S.pregunta.nombre ? "Pregunta de " + S.pregunta.nombre : "Pregunta del público"; $("#pregTxt").textContent = S.pregunta.texto; }
   const r = S.recurso && P.recursos.find((x) => x.id === S.recurso.id);
   $("#chip").hidden = !(S.web || r);
   $("#chipNueva").hidden = !(S.web || (r && (r.tipo === "web" || r.tipo === "youtube")));
@@ -269,9 +299,47 @@ ch.onmessage = ({ data }) => {
   else if (data.t === "trazo") piz.trazo(data.id, data.x, data.y);
   else if (data.t === "limpiar") piz.limpiar();
   else if (data.t === "resultados") { resultados = data.r; pintarEncuesta(); }
+  else if (data.t === "reaccion") reaccion(data.e);
   else if (data.t === "sub") { const s = $("#sub"); s.textContent = data.texto; s.classList.toggle("ver", !!data.texto); clearTimeout(s.t); s.t = setTimeout(() => s.classList.remove("ver"), 4000); }
 };
 ch.postMessage({ t: "hola-pantalla" });
+
+// reacciones del público: suben flotando desde la esquina inferior derecha de la diapositiva
+function reaccion(e) {
+  const r = box.getBoundingClientRect(), st = stage.getBoundingClientRect(), el = document.createElement("span");
+  el.className = "reac"; el.textContent = e;
+  el.style.left = ((r.right - st.left) / st.width) * 100 - 4 - Math.random() * 10 + "%";
+  el.style.top = ((r.bottom - st.top) / st.height) * 100 - 9 + "%";
+  stage.appendChild(el); setTimeout(() => el.remove(), 2700);
+}
+
+// mover la cámara arrastrándola y cambiar su tamaño con la rueda (diseño «encima»)
+let arr = null;
+camEls.forEach(({ d }) => {
+  d.addEventListener("pointerdown", (ev) => {
+    if (S.diseno !== "superpuesta" || S.herr !== "ninguna") return;
+    const st = stage.getBoundingClientRect(), r = d.getBoundingClientRect();
+    const esquina = ev.clientX > r.right - r.width * 0.25 && ev.clientY > r.bottom - r.height * 0.25;
+    arr = { d, esquina, sx: ev.clientX, sy: ev.clientY, st, x: ((r.left - st.left) / st.width) * 100, y: ((r.top - st.top) / st.height) * 100, w: (r.width / st.width) * 100 };
+    d.setPointerCapture(ev.pointerId); d.classList.add("arrastrando"); ev.preventDefault();
+  });
+  d.addEventListener("wheel", (ev) => {
+    if (S.diseno !== "superpuesta") return;
+    ev.preventDefault();
+    const st = stage.getBoundingClientRect(), r = d.getBoundingClientRect();
+    const p = S.camPos || { x: ((r.left - st.left) / st.width) * 100, y: ((r.top - st.top) / st.height) * 100, w: (r.width / st.width) * 100 };
+    S.camPos = { ...p, w: Math.max(5, Math.min(32, p.w * (ev.deltaY < 0 ? 1.06 : 0.94))) }; pintar(); guardarPos();
+  }, { passive: false });
+});
+addEventListener("pointermove", (ev) => {
+  if (!arr) return;
+  const dx = ((ev.clientX - arr.sx) / arr.st.width) * 100, dy = ((ev.clientY - arr.sy) / arr.st.height) * 100;
+  S.camPos = arr.esquina ? { x: arr.x, y: arr.y, w: Math.max(5, Math.min(32, arr.w + dx)) } : { x: arr.x + dx, y: arr.y + dy, w: arr.w };
+  pintar();
+});
+addEventListener("pointerup", () => { if (!arr) return; arr.d.classList.remove("arrastrando"); arr = null; guardarPos(); });
+let tPos;
+function guardarPos() { enviar(); clearTimeout(tPos); tPos = setTimeout(async () => { const p = await db.leer(id); if (p) { p.camara.pos = S.camPos; await db.guardar(p); } }, 500); }
 
 // láser y resaltador con el mouse directamente en esta ventana
 let trazoId = null;

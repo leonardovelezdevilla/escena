@@ -2,6 +2,8 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./img/icono-192.png">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#10161d">
 <title>Escena</title>
@@ -28,6 +30,13 @@
   .voto button.elegida { background: #0E6E78; border-color: transparent; }
   .gracias { color: #8fe0b0; font-size: 15px; margin-top: 8px; }
   [hidden] { display: none !important; }
+  .et { font-size: 13px; color: #9fb3c4; margin: 0 0 8px; }
+  .reac { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .reac button { font-size: 28px; padding: 12px 0; background: #1d2834; }
+  textarea, input { width: 100%; font: 17px "Segoe UI", system-ui, Arial; color: #e9eef2; background: #1d2834; border: 1px solid #2e3f51; border-radius: 12px; padding: 12px; margin-bottom: 10px; }
+  textarea { min-height: 96px; resize: vertical; }
+  .prim { width: 100%; background: #0E6E78; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>
 </head>
 <body>
@@ -46,6 +55,18 @@
   <h2 id="pregunta"></h2>
   <div id="opciones"></div>
   <p class="gracias" id="gracias" hidden>Gracias, tu voto se registró. Puedes cambiarlo mientras la encuesta siga abierta.</p>
+</section>
+
+<section id="vPub" hidden>
+  <p class="et">Reacciona</p>
+  <div id="reac" class="reac" role="group" aria-label="Reacciones"></div>
+  <p class="et" style="margin-top:18px">Haz una pregunta</p>
+  <label for="pTxt" class="sr">Tu pregunta</label>
+  <textarea id="pTxt" maxlength="280" placeholder="Escribe tu pregunta para el expositor"></textarea>
+  <label for="pNom" class="sr">Tu nombre (opcional)</label>
+  <input id="pNom" maxlength="40" placeholder="Tu nombre (opcional)">
+  <button id="pEnviar" type="button" class="prim">Enviar pregunta</button>
+  <p class="gracias" id="pOk" hidden>Pregunta enviada. El expositor la verá en su pantalla.</p>
 </section>
 
 <script src="./vendor/peerjs.min.js"></script>
@@ -71,6 +92,7 @@ function conectar() {
 function recibir(d) {
   if (!d || typeof d !== "object") return;
   if (d.t === "votado") { $("#gracias").hidden = false; return; }
+  if (d.t === "preguntado") { $("#pOk").hidden = false; $("#pTxt").value = ""; return; }
   if (d.t !== "estado") return;
   ultimo = d; $("#titulo").textContent = d.titulo || "Escena";
   if (modoControl && d.control) pintarControl(d);
@@ -86,7 +108,8 @@ function pintarControl(d) {
 }
 function pintarVoto(d) {
   const q = d.encuesta, V = $("#vVoto");
-  if (!q) { V.hidden = true; $("#estado").textContent = "Conectado. Espera a que se abra la encuesta."; return; }
+  $("#vPub").hidden = false;
+  if (!q) { V.hidden = true; $("#estado").textContent = "Conectado. Puedes reaccionar o enviar una pregunta."; return; }
   V.hidden = false; $("#estado").textContent = "Elige una opción.";
   $("#pregunta").textContent = q.pregunta;
   const O = $("#opciones"); O.innerHTML = "";
@@ -98,6 +121,18 @@ function pintarVoto(d) {
   });
   $("#gracias").hidden = elegidas[q.id] == null;
 }
+["👏", "❤️", "😂", "😮", "👍", "🔥"].forEach((e) => {
+  const b = document.createElement("button"); b.type = "button"; b.textContent = e; b.setAttribute("aria-label", "Reaccionar " + e);
+  b.onclick = () => { conn?.send({ t: "reaccion", e }); b.animate?.([{ transform: "scale(1.25)" }, { transform: "scale(1)" }], 250); navigator.vibrate?.(15); };
+  $("#reac").appendChild(b);
+});
+let ultPreg = 0;
+$("#pEnviar").onclick = () => {
+  const texto = $("#pTxt").value.trim(); if (!texto || !conn) return;
+  if (Date.now() - ultPreg < 8000) { $("#estado").textContent = "Espera unos segundos antes de enviar otra pregunta."; return; }
+  ultPreg = Date.now(); $("#pOk").hidden = true;
+  conn.send({ t: "pregunta", texto, nombre: $("#pNom").value.trim() });
+};
 $("#ant").onclick = () => conn?.send({ t: "cmd", a: "prev" });
 $("#sig").onclick = () => conn?.send({ t: "cmd", a: "next" });
 $("#volver").onclick = () => conn?.send({ t: "cmd", a: "volver" });
