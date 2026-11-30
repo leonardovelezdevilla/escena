@@ -13,4 +13,15 @@ Presenta diapositivas con la cámara de uno o varios expositores en una sola ven
 Sitio estático sin compilación: `index.html` (biblioteca y editor), `presentador.html`, `pantalla.html`, `movil.html` (control y votos desde el celular), `guia.html`.
 Librerías incluidas en `vendor/`: pdf.js 4.10, JSZip 3, PeerJS 1.5 y qrcode-generator 1.5.
 
+## Usar o contribuir
+
+Sitio en vivo: https://escena.velezdevilla.com
+
+Para ejecutarlo en tu computadora basta servir la carpeta con cualquier servidor estático, por ejemplo `python -m http.server`, y abrir `http://localhost:8000`.
+Las propuestas y mejoras son bienvenidas mediante *issues* y *pull requests*.
+
+## Licencia
+
+Código abierto bajo la licencia MIT. Las librerías de `vendor/` conservan sus propias licencias (pdf.js: Apache 2.0; JSZip: MIT o GPLv3; PeerJS: MIT; qrcode-generator: MIT).
+
 Elaborado por Leonardo Vélez de Villa Granda.
