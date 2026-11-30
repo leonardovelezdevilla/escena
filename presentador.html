@@ -23,6 +23,8 @@
   #actual { position: absolute; z-index: 2; display: none; }
   .mia #actual { display: block; }
   #lienzo { position: absolute; z-index: 5; }
+  .alerta { background: #5a1f17; color: #ffd9d2; border: 1px solid #c43d2b; border-radius: 8px; padding: 9px 12px; margin-bottom: 8px; font-size: 14px; line-height: 1.45; }
+  .alerta b { color: #fff; }
   .seg { display: inline-flex; background: #151d26; border: 1px solid #2e3f51; border-radius: 9px; padding: 3px; gap: 3px; }
   .seg button { font: 600 13px "Segoe UI", system-ui; color: #c5d2dd; background: transparent; border: 0; border-radius: 6px; padding: 6px 12px; cursor: pointer; }
   .seg button[aria-pressed="true"] { background: #e9eef2; color: #10161d; }
@@ -113,6 +115,7 @@
         </div>
         <p class="etq" id="ahoraEtq" style="margin:0 0 0 auto"></p>
       </div>
+      <div class="alerta" id="alerta" role="alert" hidden></div>
       <div class="marco" id="ahora">
         <iframe id="espejo" title="Lo que ve el público" tabindex="-1"></iframe>
         <img id="actual" alt="Mi diapositiva">
@@ -336,7 +339,7 @@ ch.onmessage = ({ data }) => {
   if (data.t === "estado") { Object.assign(S, data.s); P.camara.pos = S.camPos; if (!capStream) S.captura = false; pintar(); pintarCaptura(); aMoviles(); }
   else if (data.t === "hola-pantalla" || data.t === "hola-espejo") { enviar(); enviarResultados(); }
   else if (data.t === "conexion") { conexion = data.estados; pintar(); }
-  else if (data.t === "latido") { latido = Date.now(); }
+  else if (data.t === "latido") { latido = Date.now(); estadoPantalla = data; revisarPantalla(); }
   else if (data.t === "laser") piz.laser(data.x, data.y);
   else if (data.t === "dibujo") piz.op(data.o);
   else if (data.t === "vprog") { vprog = data; const el = $("#vTiempo"); if (el) el.textContent = hora(data.cur) + " / " + hora(data.dur); }
@@ -617,6 +620,22 @@ $("#bCel").onclick = async () => {
 };
 $("#celCerrar").onclick = () => $("#dCel").close();
 $("#celCopiar").onclick = async () => { await navigator.clipboard.writeText(enlaceCel()); $("#celEstado").textContent = "Enlace copiado."; };
+
+// ---------- aviso si la ventana compartida no está mostrando lo correcto ----------
+let estadoPantalla = null, vecesSinPintar = 0, abiertaAlgunaVez = false;
+function revisarPantalla() {
+  const A = $("#alerta"); let msg = "";
+  if (win && !win.closed) abiertaAlgunaVez = true;
+  const vivo = Date.now() - latido < 4000;
+  if (abiertaAlgunaVez && !vivo) msg = "<b>La ventana compartida está cerrada.</b> El público no ve nada nuevo. Vuelve a abrirla con «Abrir como pestaña» o «Abrir ventana para compartir» y compártela otra vez.";
+  else if (vivo && estadoPantalla) {
+    vecesSinPintar = estadoPantalla.pinta ? 0 : vecesSinPintar + 1;
+    if (vecesSinPintar >= 2) msg = "<b>La ventana compartida está tapada o minimizada y se congeló:</b> el público puede estar viendo una imagen antigua. Déjala visible, o en Meet compártela como <b>pestaña</b> (botón «Abrir como pestaña»).";
+    else if (S.captura && estadoPantalla.cap === false) msg = "<b>La ventana compartida no recibe tu pestaña en vivo.</b> Ciérrala y vuelve a abrirla desde esta vista (no desde otro lugar), y luego elige la pestaña otra vez.";
+  }
+  A.innerHTML = msg; A.hidden = !msg;
+}
+setInterval(revisarPantalla, 1500);
 
 // ---------- lista de verificación antes de empezar ----------
 let latido = 0, micOk = false, micStream = null, ivVerif = null;

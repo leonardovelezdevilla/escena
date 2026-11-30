@@ -334,7 +334,17 @@ ch.onmessage = ({ data }) => {
   else if (data.t === "sub") { const s = $("#sub"); s.textContent = data.texto; s.classList.toggle("ver", !!data.texto); clearTimeout(s.t); s.t = setTimeout(() => s.classList.remove("ver"), 4000); }
 };
 if (espejo) ch.postMessage({ t: "hola-espejo" });
-else { ch.postMessage({ t: "hola-pantalla" }); setInterval(() => ch.postMessage({ t: "latido" }), 2000); }
+else {
+  ch.postMessage({ t: "hola-pantalla" });
+  // latido con el estado real: si la ventana deja de dibujarse (tapada o minimizada) el presentador recibe un aviso
+  let ultimoCuadro = performance.now();
+  const cuadro = () => { ultimoCuadro = performance.now(); requestAnimationFrame(cuadro); }; requestAnimationFrame(cuadro);
+  setInterval(() => {
+    const v = $("#cap video");
+    ch.postMessage({ t: "latido", pinta: performance.now() - ultimoCuadro < 2500, visible: document.visibilityState === "visible",
+      cap: S.captura ? !!(v.srcObject && v.videoWidth) : null });
+  }, 1000);
+}
 
 // reacciones del público: suben flotando desde la esquina inferior derecha de la diapositiva
 function reaccion(e) {
