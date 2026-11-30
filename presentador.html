@@ -64,6 +64,8 @@
   .vlista .btn { min-height: 30px; padding: 6px 10px; font-size: 13px; }
   .nivel { width: 90px; height: 8px; background: #2a3846; border-radius: 4px; overflow: hidden; } .nivel div { height: 100%; width: 0; background: #3ccf7a; transition: width .1s; }
   .vtips { margin-top: 12px; font-size: 14px; color: #c5d2dd; } .vtips summary { cursor: pointer; color: #9fd; } .vtips ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
+  .color { width: 28px; height: 28px; min-height: 28px; padding: 0; border-radius: 50%; border: 2px solid #2e3f51; cursor: pointer; }
+  .color[aria-pressed="true"] { outline: 3px solid #e9eef2; outline-offset: 2px; }
   .lista-preg { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
   .lista-preg:empty::before { content: "Las preguntas que envíe el público aparecerán aquí."; font-size: 13px; color: #6f8293; }
   .preg { background: #1d2834; border-radius: 8px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; font-size: 15px; }
@@ -86,11 +88,23 @@
   <div class="col izq">
     <div><p class="etq" id="ahoraEtq">Ahora</p><div class="marco" id="ahora"><img id="actual" alt="Lo que se muestra ahora"></div></div>
     <div id="recBar" role="region" aria-label="Recurso abierto"><b id="recNom"></b><span id="recCtl" class="fila"></span><button class="btn osc" id="recVolver" type="button">Volver a la presentación</button></div>
-    <div class="grupo fila" role="group" aria-label="Herramientas">
-      <button class="btn osc" id="hLaser" type="button" aria-pressed="false">Láser</button>
-      <button class="btn osc" id="hRes" type="button" aria-pressed="false">Resaltar</button>
-      <button class="btn osc" id="hBorrar" type="button">Borrar trazos</button>
-      <span class="etq" style="margin:0">Usa el mouse sobre la diapositiva de arriba.</span>
+    <div class="grupo" role="group" aria-label="Pizarra">
+      <p class="etq">Pizarra: elige una herramienta y usa el mouse sobre la diapositiva de arriba</p>
+      <div class="fila" id="herrs">
+        <button class="btn osc" data-h="laser" type="button" aria-pressed="false" title="Láser (P)">Láser</button>
+        <button class="btn osc" data-h="lapiz" type="button" aria-pressed="false" title="Lápiz (D)">Lápiz</button>
+        <button class="btn osc" data-h="resaltar" type="button" aria-pressed="false" title="Resaltador (H)">Resaltador</button>
+        <button class="btn osc" data-h="linea" type="button" aria-pressed="false">Línea</button>
+        <button class="btn osc" data-h="flecha" type="button" aria-pressed="false">Flecha</button>
+        <button class="btn osc" data-h="rect" type="button" aria-pressed="false">Recuadro</button>
+        <button class="btn osc" data-h="texto" type="button" aria-pressed="false" title="Texto (T)">Texto</button>
+        <button class="btn osc" data-h="borrador" type="button" aria-pressed="false" title="Borrador (E): haz clic o arrastra sobre un trazo">Borrador</button>
+      </div>
+      <div class="fila" style="margin-top:6px"><span id="colores" class="fila" role="group" aria-label="Color"></span>
+        <span style="flex:1"></span>
+        <button class="btn osc" id="hDeshacer" type="button" title="Deshacer (Z)">Deshacer</button>
+        <button class="btn osc" id="hBorrar" type="button" title="Borrar todo lo dibujado en esta diapositiva (Supr)">Borrar todo</button>
+        <button class="btn osc" id="hHoja" type="button" aria-pressed="false" title="Muestra una hoja en blanco para explicar (B)">Hoja en blanco</button></div>
     </div>
     <div class="grupo" id="gRec" hidden><p class="etq">Recursos para saltar</p><div class="fila" id="recursos"></div></div>
     <div class="grupo" id="gEnc" hidden><p class="etq">Encuestas</p><div class="fila" id="encuestas"></div></div>
@@ -142,7 +156,7 @@
 <script src="./vendor/qrcode.js"></script>
 <script src="./vendor/peerjs.min.js"></script>
 <script type="module">
-import { db, canal, urlsDeSlides, normalizar, Pizarra, pctDe, qrSvg, base, uid, hora, REACCIONES, enlaceCamara, $, esc } from "./js/comun.js";
+import { db, canal, urlsDeSlides, normalizar, Pizarra, conectarPizarra, COLORES, pctDe, qrSvg, base, uid, hora, REACCIONES, enlaceCamara, $, esc } from "./js/comun.js";
 const id = new URLSearchParams(location.search).get("id");
 const P0 = id && await db.leer(id);
 if (!P0) { document.body.innerHTML = '<p style="padding:30px">No se encontró la presentación en este navegador. <a href="./" style="color:#9fd">Ir a la biblioteca</a></p>'; throw 0; }
@@ -151,10 +165,10 @@ document.title = P.nombre + " · Presentador";
 $("#titulo").textContent = P.nombre;
 document.documentElement.style.setProperty("--acento", P.tema.acento);
 const URLS = urlsDeSlides(P), N = URLS.length, sinCam = P.camara.modo === "ninguna", E = sinCam ? [] : P.expositores;
-const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null };
+const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null, color: "#E53935", pizarra: false };
 const ch = canal(id);
 const enviar = () => { ch.postMessage({ t: "estado", s: { ...S } }); aMoviles(); };
-const piz = new Pizarra($("#ahora"), "#FFD23F");
+const piz = new Pizarra($("#ahora"));
 
 // ---------- expositores con indicador de conexión ----------
 let conexion = E.map(() => null);
@@ -189,8 +203,8 @@ function pintar() {
   const r = recurso();
   $("#actual").src = r?.paginas?.length ? urlPag(r, S.recurso.pag || 0) : URLS[S.slide];
   $("#ahoraEtq").textContent = r ? "Ahora: " + r.nombre : S.web ? "Ahora: página enlazada" : "Ahora";
-  const vista = S.slide + "|" + (S.recurso ? S.recurso.id + ":" + (S.recurso.pag || 0) : "");
-  if (vista !== ultimaVista) { ultimaVista = vista; piz.limpiar(); }
+  const vista = S.pizarra ? "hoja" : S.slide + "|" + (S.recurso ? S.recurso.id + ":" + (S.recurso.pag || 0) : "");
+  if (vista !== ultimaVista) { ultimaVista = vista; piz.verVista(vista); }
   const s = $("#sig");
   if (S.slide + 1 < N) { s.src = URLS[S.slide + 1]; s.style.visibility = "visible"; } else s.style.visibility = "hidden";
   $("#cuenta").textContent = S.slide + 1 + " / " + N;
@@ -208,8 +222,10 @@ function pintar() {
   $("#bQrPub").setAttribute("aria-pressed", String(S.qrPublico));
   $("#bOcultarPreg").hidden = !S.pregunta;
   $("#preguntas").querySelectorAll(".preg").forEach((el) => el.classList.toggle("vista", S.pregunta?.id === el.dataset.id));
-  $("#hLaser").setAttribute("aria-pressed", String(S.herr === "laser"));
-  $("#hRes").setAttribute("aria-pressed", String(S.herr === "resaltar"));
+  $("#herrs").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S.herr === b.dataset.h)));
+  $("#colores").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S.color === b.dataset.c)));
+  $("#hHoja").setAttribute("aria-pressed", String(!!S.pizarra));
+  piz.hojaBlanca(S.pizarra);
   $("#ahora").classList.toggle("herr", S.herr !== "ninguna");
   $("#recursos").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S.recurso?.id === b.dataset.r)));
   $("#encuestas").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S.encuesta === b.dataset.q)));
@@ -243,8 +259,7 @@ ch.onmessage = ({ data }) => {
   else if (data.t === "conexion") { conexion = data.estados; pintar(); }
   else if (data.t === "latido") { latido = Date.now(); }
   else if (data.t === "laser") piz.laser(data.x, data.y);
-  else if (data.t === "trazo") piz.trazo(data.id, data.x, data.y);
-  else if (data.t === "limpiar") piz.limpiar();
+  else if (data.t === "dibujo") piz.op(data.o);
   else if (data.t === "vprog") { vprog = data; const el = $("#vTiempo"); if (el) el.textContent = hora(data.cur) + " / " + hora(data.dur); }
 };
 ch.postMessage({ t: "hola-presentador" });
@@ -272,19 +287,16 @@ $("#abrir").onclick = () => {
   win = open("./pantalla.html?control=1&id=" + id, "escena-" + id, "popup,width=1280,height=760");
 };
 
-// ---------- láser y resaltador sobre la vista previa ----------
+// ---------- pizarra sobre la vista previa ----------
+const nombresColor = { "#E53935": "Rojo", "#FFD23F": "Amarillo", "#1E88E5": "Azul", "#2E9E5B": "Verde", "#17212B": "Negro", "#FFFFFF": "Blanco" };
+COLORES.forEach((c) => { const b = document.createElement("button"); b.type = "button"; b.className = "color"; b.dataset.c = c; b.style.background = c; b.title = b.ariaLabel = nombresColor[c];
+  b.onclick = () => { S.color = c; pintar(); enviar(); }; $("#colores").appendChild(b); });
 const herr = (h) => { S.herr = S.herr === h ? "ninguna" : h; if (S.herr !== "laser") { piz.laser(null); ch.postMessage({ t: "laser", x: null }); } pintar(); enviar(); };
-$("#hLaser").onclick = () => herr("laser");
-$("#hRes").onclick = () => herr("resaltar");
-$("#hBorrar").onclick = () => { piz.limpiar(); ch.postMessage({ t: "limpiar" }); };
-const marco = $("#ahora"); let trazoId = null;
-marco.addEventListener("pointermove", (ev) => {
-  if (S.herr === "laser") { const [x, y] = pctDe(ev, marco); piz.laser(x, y); ch.postMessage({ t: "laser", x, y }); }
-  else if (S.herr === "resaltar" && trazoId) { const [x, y] = pctDe(ev, marco); piz.trazo(trazoId, x, y); ch.postMessage({ t: "trazo", id: trazoId, x, y }); }
-});
-marco.addEventListener("pointerleave", () => { if (S.herr === "laser") { piz.laser(null); ch.postMessage({ t: "laser", x: null }); } trazoId = null; });
-marco.addEventListener("pointerdown", (ev) => { if (S.herr !== "resaltar") return; ev.preventDefault(); trazoId = uid(5); const [x, y] = pctDe(ev, marco); piz.trazo(trazoId, x, y); ch.postMessage({ t: "trazo", id: trazoId, x, y }); });
-addEventListener("pointerup", () => (trazoId = null));
+$("#herrs").querySelectorAll("button").forEach((b) => (b.onclick = () => herr(b.dataset.h)));
+const lapiz = conectarPizarra($("#ahora"), piz, () => S, (o) => ch.postMessage(o.t === "laser" ? o : { t: "dibujo", o }));
+$("#hDeshacer").onclick = () => lapiz.deshacer();
+$("#hBorrar").onclick = () => lapiz.limpiar();
+$("#hHoja").onclick = () => { S.pizarra = !S.pizarra; pintar(); enviar(); };
 
 // ---------- notas ----------
 let editando = false, tg;
@@ -510,6 +522,12 @@ addEventListener("keydown", (e) => {
   else if (k.toLowerCase() === "x" && E.length > 1) { S.activo = (S.activo + 1) % E.length; pintar(); enviar(); }
   else if (k.toLowerCase() === "p") herr("laser");
   else if (k.toLowerCase() === "h") herr("resaltar");
+  else if (k.toLowerCase() === "d") herr("lapiz");
+  else if (k.toLowerCase() === "e") herr("borrador");
+  else if (k.toLowerCase() === "t") herr("texto");
+  else if (k.toLowerCase() === "z") lapiz.deshacer();
+  else if (k === "Delete") lapiz.limpiar();
+  else if (k.toLowerCase() === "b") { S.pizarra = !S.pizarra; pintar(); enviar(); }
   else if (k === "Escape") { if (S.web || S.recurso) cerrarOverlay(); else if (S.herr !== "ninguna") herr(S.herr); }
 });
 URLS.forEach((u) => { const i = new Image(); i.src = u; });

@@ -113,14 +113,15 @@
   <button id="bPrev" type="button" aria-label="Anterior">◀</button><span id="cuenta"></span><button id="bNext" type="button" aria-label="Siguiente">▶</button>
   <button id="bExp" type="button">Expositor (X)</button>
   <button id="bLaser" type="button">Láser (P)</button>
-  <button id="bRes" type="button">Resaltar (H)</button>
+  <button id="bRes" type="button">Dibujar (D)</button>
+  <button id="bBorrarDib" type="button">Borrar dibujos</button>
   <button id="bCam" type="button">Cámaras (C)</button>
   <button id="bDis" type="button">Diseño (L)</button>
   <button id="bFull" type="button">Pantalla completa (F)</button>
 </div>
 <script src="./vendor/qrcode.js"></script>
 <script type="module">
-import { db, canal, geometria, enlaceVista, urlsDeSlides, normalizar, Pizarra, pctDe, qrSvg, base, uid, $, esc } from "./js/comun.js";
+import { db, canal, geometria, enlaceVista, urlsDeSlides, normalizar, Pizarra, conectarPizarra, pctDe, qrSvg, base, uid, $, esc } from "./js/comun.js";
 import { desenfocar } from "./js/desenfoque.js";
 
 const qs = new URLSearchParams(location.search), id = qs.get("id");
@@ -141,13 +142,13 @@ const URLS = urlsDeSlides(P), N = URLS.length, sinCam = P.camara.modo === "ningu
 if (sinCam) { ["#bExp", "#bCam", "#bDis"].forEach((q) => ($(q).hidden = true)); }
 URLS.forEach((u) => { const i = new Image(); i.src = u; });
 
-const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null };
+const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null, color: "#E53935", pizarra: false };
 const ch = canal(id);
 const enviar = () => ch.postMessage({ t: "estado", s: { ...S } });
 
 // ---------- pizarra ----------
-const piz = new Pizarra(box, "#FFD23F");
-piz.cv.style.zIndex = 5; piz.punto.style.zIndex = 6;
+const piz = new Pizarra(box);
+const lapiz = conectarPizarra(box, piz, () => S, (o) => ch.postMessage(o.t === "laser" ? o : { t: "dibujo", o }));
 
 // ---------- cámaras y su estado de conexión ----------
 const conexion = E.map(() => null);
@@ -260,8 +261,9 @@ function pintar() {
     Object.assign(n.style, { left: c.label.x + "%", top: c.label.y + "%", width: c.label.w + "%" });
     d.classList.toggle("oculta", !c.visible); n.classList.toggle("oculta", !c.visible);
   });
-  const vista = S.slide + "|" + (S.recurso ? S.recurso.id + ":" + (S.recurso.pag || 0) : "");
-  if (vista !== ultimaVista) { ultimaVista = vista; piz.limpiar(); }
+  const vista = S.pizarra ? "hoja" : S.slide + "|" + (S.recurso ? S.recurso.id + ":" + (S.recurso.pag || 0) : "");
+  if (vista !== ultimaVista) { ultimaVista = vista; piz.verVista(vista); }
+  piz.hojaBlanca(S.pizarra);
   $("#slide").src = URLS[S.slide];
   $("#cuenta").textContent = S.slide + 1 + " / " + N;
   const L = $("#links"); L.innerHTML = "";
@@ -298,8 +300,7 @@ ch.onmessage = ({ data }) => {
   if (data.t === "estado") { Object.assign(S, data.s); pintar(); }
   else if (data.t === "hola-presentador") { enviar(); avisaCon(); }
   else if (data.t === "laser") piz.laser(data.x, data.y);
-  else if (data.t === "trazo") piz.trazo(data.id, data.x, data.y);
-  else if (data.t === "limpiar") piz.limpiar();
+  else if (data.t === "dibujo") piz.op(data.o);
   else if (data.t === "resultados") { resultados = data.r; pintarEncuesta(); }
   else if (data.t === "reaccion") reaccion(data.e);
   else if (data.t === "sub") { const s = $("#sub"); s.textContent = data.texto; s.classList.toggle("ver", !!data.texto); clearTimeout(s.t); s.t = setTimeout(() => s.classList.remove("ver"), 4000); }
@@ -344,16 +345,6 @@ addEventListener("pointerup", () => { if (!arr) return; arr.d.classList.remove("
 let tPos;
 function guardarPos() { enviar(); clearTimeout(tPos); tPos = setTimeout(async () => { const p = await db.leer(id); if (p) { p.camara.pos = S.camPos; await db.guardar(p); } }, 500); }
 
-// láser y resaltador con el mouse directamente en esta ventana
-let trazoId = null;
-box.addEventListener("pointermove", (ev) => {
-  if (S.herr === "laser") { const [x, y] = pctDe(ev, box); piz.laser(x, y); ch.postMessage({ t: "laser", x, y }); }
-  else if (S.herr === "resaltar" && trazoId) { const [x, y] = pctDe(ev, box); piz.trazo(trazoId, x, y); ch.postMessage({ t: "trazo", id: trazoId, x, y }); }
-});
-box.addEventListener("pointerleave", () => { if (S.herr === "laser") { piz.laser(null); ch.postMessage({ t: "laser", x: null }); } trazoId = null; });
-box.addEventListener("pointerdown", (ev) => { if (S.herr !== "resaltar") return; trazoId = uid(5); const [x, y] = pctDe(ev, box); piz.trazo(trazoId, x, y); ch.postMessage({ t: "trazo", id: trazoId, x, y }); });
-addEventListener("pointerup", () => (trazoId = null));
-
 const herr = (h) => { S.herr = S.herr === h ? "ninguna" : h; if (S.herr !== "laser") { piz.laser(null); ch.postMessage({ t: "laser", x: null }); } pintar(); enviar(); };
 const acciones = {
   next: () => (S.recurso ? pagina(1) : ir(S.slide + 1)), prev: () => (S.recurso ? pagina(-1) : ir(S.slide - 1)),
@@ -364,7 +355,7 @@ const acciones = {
 };
 $("#bPrev").onclick = acciones.prev; $("#bNext").onclick = acciones.next; $("#bExp").onclick = acciones.exp;
 $("#bCam").onclick = acciones.cam; $("#bDis").onclick = acciones.dis; $("#bFull").onclick = acciones.full;
-$("#bLaser").onclick = () => herr("laser"); $("#bRes").onclick = () => herr("resaltar");
+$("#bLaser").onclick = () => herr("laser"); $("#bRes").onclick = () => herr("lapiz"); $("#bBorrarDib").onclick = () => lapiz.limpiar();
 $("#chipVolver").onclick = cerrarOverlay;
 $("#chipNueva").onclick = () => { const r = S.recurso && P.recursos.find((x) => x.id === S.recurso.id); const u = S.web || r?.url; if (u) open(u, "_blank", "noopener"); };
 addEventListener("keydown", (e) => {
@@ -374,7 +365,8 @@ addEventListener("keydown", (e) => {
   else if (["arrowleft", "pageup", "backspace"].includes(k)) { e.preventDefault(); acciones.prev(); }
   else if (k === "home") ir(0); else if (k === "end") ir(N - 1);
   else if (k === "x") acciones.exp(); else if (k === "c") acciones.cam(); else if (k === "l") acciones.dis(); else if (k === "f") acciones.full();
-  else if (k === "p") herr("laser"); else if (k === "h") herr("resaltar");
+  else if (k === "p") herr("laser"); else if (k === "h") herr("resaltar"); else if (k === "d") herr("lapiz"); else if (k === "e") herr("borrador"); else if (k === "t") herr("texto");
+  else if (k === "z") lapiz.deshacer(); else if (k === "delete") lapiz.limpiar(); else if (k === "b") { S.pizarra = !S.pizarra; pintar(); enviar(); }
   else if (k === "escape") { if (S.web || S.recurso) cerrarOverlay(); else if (S.herr !== "ninguna") herr(S.herr); }
   else if (/^[1-9]$/.test(k) && Number(k) <= E.length) { S.activo = Number(k) - 1; pintar(); enviar(); }
 });

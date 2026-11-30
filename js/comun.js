@@ -122,35 +122,127 @@ export function normalizar(p) {
   return p;
 }
 
-// ---------- Pizarra: láser y resaltador sobre la diapositiva ----------
-// Coordenadas en % de la diapositiva para que funcione en cualquier tamaño.
+// ---------- Pizarra: láser, dibujo, formas y texto sobre la diapositiva ----------
+// Coordenadas en % de la diapositiva. Los dibujos se guardan por «vista» (diapositiva o página de un recurso).
+export const COLORES = ["#E53935", "#FFD23F", "#1E88E5", "#2E9E5B", "#17212B", "#FFFFFF"];
+export const HERRAMIENTAS_DIBUJO = ["lapiz", "resaltar", "linea", "flecha", "rect", "texto", "borrador"];
 export class Pizarra {
-  constructor(cont, color) {
-    this.cont = cont; this.color = color || "#FFD23F"; this.trazos = new Map();
+  constructor(cont) {
+    this.cont = cont; this.vistas = new Map(); this.vista = "";
+    this.hoja = document.createElement("div");
+    Object.assign(this.hoja.style, { position: "absolute", inset: "0", background: "#fff", zIndex: 4, display: "none", pointerEvents: "none" });
     this.cv = document.createElement("canvas");
-    Object.assign(this.cv.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none", zIndex: 2 });
+    Object.assign(this.cv.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none", zIndex: 5 });
     this.punto = document.createElement("div");
     Object.assign(this.punto.style, { position: "absolute", width: "1.6%", aspectRatio: "1", borderRadius: "50%", background: "#ff2d2d",
       boxShadow: "0 0 0 .25vmin rgba(255,255,255,.85), 0 0 18px 6px rgba(255,45,45,.55)", transform: "translate(-50%,-50%)",
-      pointerEvents: "none", zIndex: 4, display: "none" });
-    cont.append(this.cv, this.punto);
+      pointerEvents: "none", zIndex: 6, display: "none" });
+    cont.append(this.hoja, this.cv, this.punto);
     new ResizeObserver(() => this.dibujar()).observe(cont);
   }
+  get items() { if (!this.vistas.has(this.vista)) this.vistas.set(this.vista, new Map()); return this.vistas.get(this.vista); }
+  verVista(v) { if (v !== this.vista) { this.vista = v; this.dibujar(); } }
+  hojaBlanca(on) { this.hoja.style.display = on ? "block" : "none"; }
   laser(x, y) {
     if (x == null) { this.punto.style.display = "none"; return; }
     Object.assign(this.punto.style, { display: "block", left: x + "%", top: y + "%" });
   }
-  trazo(id, x, y) { if (!this.trazos.has(id)) this.trazos.set(id, []); this.trazos.get(id).push([x, y]); this.dibujar(); }
-  limpiar() { this.trazos.clear(); this.dibujar(); }
+  // aplica una operación (local o recibida de la otra ventana)
+  op(o) {
+    const m = o.v != null ? (this.vistas.get(o.v) || (this.vistas.set(o.v, new Map()), this.vistas.get(o.v))) : this.items;
+    if (o.op === "nuevo") m.set(o.it.id, { ...o.it, pts: o.it.pts.map((p) => [...p]) });
+    else if (o.op === "punto") m.get(o.id)?.pts.push(o.p);
+    else if (o.op === "fin") { const it = m.get(o.id); if (it) it.pts[1] = o.p; }
+    else if (o.op === "borrar") m.delete(o.id);
+    else if (o.op === "limpiar") m.clear();
+    if (o.v == null || o.v === this.vista) this.dibujar();
+  }
+  // compatibilidad: resaltador simple
+  trazo(id, x, y) { if (!this.items.has(id)) this.op({ op: "nuevo", it: { id, tipo: "resaltar", color: "#FFD23F", pts: [[x, y]] } }); else this.op({ op: "punto", id, p: [x, y] }); }
+  limpiar() { this.op({ op: "limpiar", v: this.vista }); }
+  // el elemento más cercano a un punto (para el borrador)
+  cerca(x, y) {
+    const r = this.cont.getBoundingClientRect(), px = (x / 100) * r.width, py = (y / 100) * r.height;
+    const P = (p) => [(p[0] / 100) * r.width, (p[1] / 100) * r.height];
+    const dseg = (a, b) => { const [x1, y1] = a, [x2, y2] = b, dx = x2 - x1, dy = y2 - y1, l = dx * dx + dy * dy;
+      const t = l ? Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l)) : 0; return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy)); };
+    let mejor = null, dm = Math.max(14, r.width * 0.015);
+    for (const it of this.items.values()) {
+      let d = Infinity;
+      if (it.tipo === "texto") { const [a, b] = P(it.pts[0]), h = r.height * 0.045, w = (it.texto?.length || 1) * h * 0.55; if (px >= a - 6 && px <= a + w && py >= b - 6 && py <= b + h) d = 0; }
+      else if (it.tipo === "rect" && it.pts[1]) { const [a, b] = P(it.pts[0]), [c, e] = P(it.pts[1]); d = Math.min(dseg([a, b], [c, b]), dseg([c, b], [c, e]), dseg([c, e], [a, e]), dseg([a, e], [a, b])); }
+      else { const q = it.pts.map(P); for (let i = 0; i < q.length; i++) d = Math.min(d, dseg(q[i], q[i + 1] || q[i])); }
+      if (d < dm) { dm = d; mejor = it.id; }
+    }
+    return mejor;
+  }
   dibujar() {
     const r = this.cont.getBoundingClientRect(), d = devicePixelRatio || 1;
     this.cv.width = Math.max(1, r.width * d); this.cv.height = Math.max(1, r.height * d);
-    const x = this.cv.getContext("2d"); x.scale(d, d);
-    x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = this.color; x.globalAlpha = 0.45; x.lineWidth = Math.max(6, r.width * 0.014);
-    for (const pts of this.trazos.values()) {
-      x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo : x.moveTo).call(x, (a / 100) * r.width, (b / 100) * r.height)); x.stroke();
+    const x = this.cv.getContext("2d"); x.scale(d, d); x.lineCap = "round"; x.lineJoin = "round";
+    const P = (p) => [(p[0] / 100) * r.width, (p[1] / 100) * r.height], base = Math.max(2, r.width * 0.004);
+    for (const it of this.items.values()) {
+      x.save(); x.strokeStyle = x.fillStyle = it.color || "#E53935"; x.globalAlpha = 1; x.lineWidth = base;
+      const q = it.pts.map(P);
+      if (it.tipo === "resaltar") { x.globalAlpha = 0.42; x.lineWidth = Math.max(6, r.width * 0.014); }
+      if (it.tipo === "lapiz" || it.tipo === "resaltar") { x.beginPath(); q.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); if (q.length === 1) x.lineTo(q[0][0] + 0.1, q[0][1]); x.stroke(); }
+      else if ((it.tipo === "linea" || it.tipo === "flecha") && q[1]) {
+        x.beginPath(); x.moveTo(...q[0]); x.lineTo(...q[1]); x.stroke();
+        if (it.tipo === "flecha") { const ang = Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]), L = Math.max(10, r.width * 0.018);
+          x.beginPath(); x.moveTo(...q[1]); x.lineTo(q[1][0] - L * Math.cos(ang - 0.45), q[1][1] - L * Math.sin(ang - 0.45));
+          x.lineTo(q[1][0] - L * Math.cos(ang + 0.45), q[1][1] - L * Math.sin(ang + 0.45)); x.closePath(); x.fill(); }
+      } else if (it.tipo === "rect" && q[1]) { x.strokeRect(q[0][0], q[0][1], q[1][0] - q[0][0], q[1][1] - q[0][1]); }
+      else if (it.tipo === "texto" && it.texto) {
+        const h = r.height * 0.045; x.font = `600 ${h}px "Segoe UI", system-ui, Arial`; x.textBaseline = "top";
+        if (it.color === "#FFFFFF") { x.lineWidth = Math.max(3, h * 0.12); x.strokeStyle = "rgba(0,0,0,.55)"; x.strokeText(it.texto, ...q[0]); }
+        else if (it.color === "#FFD23F") { x.lineWidth = Math.max(3, h * 0.12); x.strokeStyle = "rgba(0,0,0,.35)"; x.strokeText(it.texto, ...q[0]); }
+        x.fillText(it.texto, ...q[0]);
+      }
+      x.restore();
     }
   }
+}
+
+// Conecta el mouse sobre «el» con la pizarra. estado() devuelve { herr, color }; enviar(o) manda la operación a la otra ventana.
+export function conectarPizarra(el, piz, estado, enviar) {
+  let actual = null; const propios = [];
+  const aplicar = (o) => { o.v = piz.vista; piz.op(o); enviar(o); };
+  el.addEventListener("pointermove", (ev) => {
+    const { herr } = estado(); if (herr === "ninguna") return;
+    const [x, y] = pctDe(ev, el);
+    if (herr === "laser") { piz.laser(x, y); enviar({ t: "laser", x, y }); return; }
+    if (herr === "borrador" && ev.buttons) { const id = piz.cerca(x, y); if (id) aplicar({ op: "borrar", id }); return; }
+    if (!actual) return;
+    if (actual.tipo === "lapiz" || actual.tipo === "resaltar") aplicar({ op: "punto", id: actual.id, p: [x, y] });
+    else aplicar({ op: "fin", id: actual.id, p: [x, y] });
+  });
+  el.addEventListener("pointerleave", () => { if (estado().herr === "laser") { piz.laser(null); enviar({ t: "laser", x: null }); } });
+  el.addEventListener("pointerdown", (ev) => {
+    const { herr, color } = estado(); if (herr === "ninguna" || herr === "laser") return;
+    ev.preventDefault(); const [x, y] = pctDe(ev, el);
+    if (herr === "borrador") { const id = piz.cerca(x, y); if (id) aplicar({ op: "borrar", id }); return; }
+    if (herr === "texto") { pedirTexto(el, x, y, (texto) => { const id = uid(6); propios.push(id); aplicar({ op: "nuevo", it: { id, tipo: "texto", color, pts: [[x, y]], texto } }); }); return; }
+    const id = uid(6); propios.push(id);
+    actual = { id, tipo: herr };
+    aplicar({ op: "nuevo", it: { id, tipo: herr, color: herr === "resaltar" && color === "#E53935" ? "#FFD23F" : color, pts: [[x, y]] } });
+    if (herr !== "lapiz" && herr !== "resaltar") aplicar({ op: "fin", id, p: [x, y] });
+  });
+  addEventListener("pointerup", () => (actual = null));
+  return {
+    deshacer() { while (propios.length) { const id = propios.pop(); if (piz.items.has(id)) { aplicar({ op: "borrar", id }); return; } } },
+    limpiar() { aplicar({ op: "limpiar" }); },
+  };
+}
+function pedirTexto(el, x, y, listo) {
+  const inp = document.createElement("input");
+  Object.assign(inp.style, { position: "absolute", left: x + "%", top: y + "%", zIndex: 9, font: "600 16px 'Segoe UI', system-ui", padding: "4px 6px",
+    border: "2px solid #1E88E5", borderRadius: "6px", minWidth: "180px", background: "#fff", color: "#17212B" });
+  inp.placeholder = "Escribe y pulsa Enter"; el.appendChild(inp); setTimeout(() => inp.focus(), 0);
+  let hecho = false;
+  const fin = (ok) => { if (hecho) return; hecho = true; const t = inp.value.trim(); inp.remove(); if (ok && t) listo(t.slice(0, 120)); };
+  inp.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") fin(true); else if (e.key === "Escape") fin(false); });
+  inp.addEventListener("blur", () => fin(true));
+  inp.addEventListener("pointerdown", (e) => e.stopPropagation());
 }
 // Convierte un evento de puntero en % del elemento
 export const pctDe = (ev, el) => { const r = el.getBoundingClientRect(); return [((ev.clientX - r.left) / r.width) * 100, ((ev.clientY - r.top) / r.height) * 100]; };
