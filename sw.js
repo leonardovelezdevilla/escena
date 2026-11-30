@@ -1,7 +1,7 @@
 // Escena · funciona sin internet una vez abierta (las cámaras remotas, encuestas y control por celular sí necesitan internet)
-const CACHE = "escena-v3";
+const CACHE = "escena-v4";
 const BASE = [
-  "./", "index.html", "presentador.html", "pantalla.html", "movil.html", "guia.html", "manifest.webmanifest",
+  "./", "presentador", "pantalla", "movil", "guia", "manifest.webmanifest",
   "css/app.css", "js/comun.js", "js/desenfoque.js",
   "vendor/pdf.min.mjs", "vendor/pdf.worker.min.mjs", "vendor/jszip.min.js", "vendor/peerjs.min.js", "vendor/qrcode.js",
   "img/icono-192.png", "img/icono-512.png",
@@ -14,9 +14,10 @@ self.addEventListener("fetch", (e) => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== "GET" || u.origin !== location.origin) return;
   // páginas: primero la red (para recibir mejoras), si no hay internet, la copia guardada
+  // (Cloudflare Pages sirve las páginas sin «.html»; se guardan con esa dirección)
   if (r.mode === "navigate" || u.pathname.endsWith(".html")) {
     e.respondWith(fetch(r).then((res) => { const c = res.clone(); caches.open(CACHE).then((k) => k.put(r, c)); return res; })
-      .catch(() => caches.match(r, { ignoreSearch: true }).then((m) => m || caches.match("index.html"))));
+      .catch(() => caches.match(u.pathname.replace(/\.html$/, "").replace(/\/index$/, "/"), { ignoreSearch: true }).then((m) => m || caches.match("./"))));
     return;
   }
   // resto: la copia guardada al instante y se actualiza por detrás

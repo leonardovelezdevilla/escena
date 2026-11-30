@@ -16,7 +16,7 @@ Librerías incluidas en `vendor/`: pdf.js 4.10, JSZip 3, PeerJS 1.5, qrcode-gene
 
 ## Usar o contribuir
 
-Sitio en vivo: https://escena.velezdevilla.com
+Sitio en vivo: https://escena.velezdevilla.com (también https://escena-ehu.pages.dev)
 
 Para ejecutarlo en tu computadora basta servir la carpeta con cualquier servidor estático, por ejemplo `python -m http.server`, y abrir `http://localhost:8000`.
 Las propuestas y mejoras son bienvenidas mediante *issues* y *pull requests*.
