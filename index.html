@@ -76,6 +76,10 @@
   .enc { border: 1px solid var(--linea); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
   .enc textarea { min-height: 90px; }
   .tmeta { width: 110px; }
+  .dlg { border: 1px solid var(--linea); border-radius: 14px; padding: 22px 24px; max-width: min(560px, 92vw); color: var(--tinta); }
+  .dlg::backdrop { background: rgba(10,20,30,.45); }
+  .dlg h2 { margin: 0 0 8px; font-size: 19px; }
+  .pasos2 { margin: 10px 0; padding-left: 18px; line-height: 1.6; font-size: 14px; }
   @media (max-width: 860px) { .intro, .editor { grid-template-columns: 1fr; } .lateral { position: static; } .sl { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -165,8 +169,8 @@
       <div class="caja">
         <h2>Diapositivas</h2>
         <div class="subir">
-          <p id="subirTxt">Sube tu presentación en PDF. En PowerPoint: Archivo → Exportar → PDF. Los hipervínculos del PDF se podrán abrir en vivo.</p>
-          <label class="btn" style="margin:0;color:#fff">Subir PDF<input type="file" id="fPdf" accept="application/pdf,.pdf" class="sr"></label>
+          <p id="subirTxt">Sube tu presentación en PDF (si eliges un .pptx, se copian sus notas y te explico cómo pasarlo a PDF en un clic). Los hipervínculos del PDF se podrán abrir en vivo.</p>
+          <label class="btn" style="margin:0;color:#fff">Subir presentación<input type="file" id="fPdf" accept="application/pdf,.pdf,.pptx,.ppt,.key,.odp,.docx,.doc" class="sr"></label>
           <label class="btn sec" style="margin:0;color:var(--tinta)">Copiar notas de un .pptx<input type="file" id="fPptx" accept=".pptx" class="sr"></label>
         </div>
         <div class="progreso" id="prog"><div></div></div>
@@ -204,6 +208,19 @@
   </div>
 </section>
 <div class="aviso" id="aviso" role="status"></div>
+<dialog id="dPptx" class="dlg" aria-labelledby="dpTit">
+  <h2 id="dpTit">Falta un paso: guardarla como PDF</h2>
+  <p id="dpMsg"></p>
+  <ul class="pasos2">
+    <li><b>PowerPoint en tu computadora:</b> Archivo → Exportar → Crear PDF/XPS → Publicar.</li>
+    <li><b>PowerPoint en el navegador (Office 365):</b> Archivo → Descargar como → Descargar como PDF.</li>
+    <li><b>Google Slides:</b> Archivo → Descargar → Documento PDF.</li>
+    <li><b>Canva:</b> Compartir → Descargar → PDF estándar.</li>
+    <li><b>Word:</b> Archivo → Guardar como → PDF.</li>
+  </ul>
+  <p class="ayuda">¿Por qué? El navegador no puede dibujar un archivo de PowerPoint tal como se ve en PowerPoint; con el PDF tus diapositivas salen idénticas, con sus fuentes, colores e hipervínculos.</p>
+  <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px"><button class="btn sec" id="dpCerrar" type="button">Entendido</button><label class="btn" style="margin:0;color:#fff">Subir el PDF ahora<input type="file" id="fPdf2" accept="application/pdf,.pdf" class="sr"></label></div>
+</dialog>
 
 <script src="./vendor/jszip.min.js"></script>
 <script type="module">
@@ -335,7 +352,7 @@ function slides() {
   const C = $("#slides"); C.innerHTML = "";
   $("#subirTxt").textContent = P.slides.length
     ? `${P.slides.length} diapositivas cargadas. Si subes otro PDF, se reemplazan las imágenes y se mantienen las notas por número de diapositiva.`
-    : "Sube tu presentación en PDF. En PowerPoint: Archivo → Exportar → PDF. Los hipervínculos del PDF se podrán abrir en vivo.";
+    : "Sube tu presentación en PDF (si eliges un .pptx, se copian sus notas y te explico cómo pasarlo a PDF en un clic). Los hipervínculos del PDF se podrán abrir en vivo.";
   const multi = P.expositores.length > 1 && P.camara.modo === "uno";
   P.slides.forEach((_, i) => {
     const d = document.createElement("div"); d.className = "sl";
@@ -377,8 +394,23 @@ async function leerPdf(f, bar) {
   }
   return { out, links };
 }
+$("#dpCerrar").onclick = () => $("#dPptx").close();
+$("#fPdf2").onchange = (ev) => { $("#dPptx").close(); $("#fPdf").onchange(ev); };
 $("#fPdf").onchange = async (ev) => {
   const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") {
+    let msg = "Escena muestra las diapositivas desde un PDF.";
+    if (/\.pptx$/i.test(f.name)) {
+      try {
+        const notas = await notasPptx(f); let k = 0;
+        notas.forEach((t, i) => { if (t) { P.notas[i] = t; k++; } });
+        if (P.nombre === "Presentación sin título") { P.nombre = f.name.replace(/\.pptx$/i, "").replace(/[_-]+/g, " "); $("#pNombre").value = P.nombre; $("#eTitulo").textContent = P.nombre; }
+        await db.guardar(P); if (P.slides.length) slides();
+        msg = k ? `Ya copié las notas del orador de ${k} diapositivas de «${f.name}». Ahora guarda esa misma presentación como PDF y súbela: las notas se mantienen.` : `«${f.name}» no tiene notas del orador. Guárdala como PDF y súbela.`;
+      } catch { msg = `No pude leer «${f.name}». Guárdala como PDF y súbela.`; }
+    } else msg = `«${f.name}» no es un PDF. Guárdalo como PDF y súbelo.`;
+    $("#dpMsg").textContent = msg; $("#dPptx").showModal(); return;
+  }
   const pr = $("#prog"), bar = pr.firstElementChild; pr.classList.add("ver"); bar.style.width = "0";
   try {
     const { out, links } = await leerPdf(f, bar);
