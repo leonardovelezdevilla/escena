@@ -179,27 +179,32 @@ export class Pizarra {
   dibujar() {
     const r = this.cont.getBoundingClientRect(), d = devicePixelRatio || 1;
     this.cv.width = Math.max(1, r.width * d); this.cv.height = Math.max(1, r.height * d);
-    const x = this.cv.getContext("2d"); x.scale(d, d); x.lineCap = "round"; x.lineJoin = "round";
-    const P = (p) => [(p[0] / 100) * r.width, (p[1] / 100) * r.height], base = Math.max(2, r.width * 0.004);
-    for (const it of this.items.values()) {
-      x.save(); x.strokeStyle = x.fillStyle = it.color || "#E53935"; x.globalAlpha = 1; x.lineWidth = base;
-      const q = it.pts.map(P);
-      if (it.tipo === "resaltar") { x.globalAlpha = 0.42; x.lineWidth = Math.max(6, r.width * 0.014); }
-      if (it.tipo === "lapiz" || it.tipo === "resaltar") { x.beginPath(); q.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); if (q.length === 1) x.lineTo(q[0][0] + 0.1, q[0][1]); x.stroke(); }
-      else if ((it.tipo === "linea" || it.tipo === "flecha") && q[1]) {
-        x.beginPath(); x.moveTo(...q[0]); x.lineTo(...q[1]); x.stroke();
-        if (it.tipo === "flecha") { const ang = Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]), L = Math.max(10, r.width * 0.018);
-          x.beginPath(); x.moveTo(...q[1]); x.lineTo(q[1][0] - L * Math.cos(ang - 0.45), q[1][1] - L * Math.sin(ang - 0.45));
-          x.lineTo(q[1][0] - L * Math.cos(ang + 0.45), q[1][1] - L * Math.sin(ang + 0.45)); x.closePath(); x.fill(); }
-      } else if (it.tipo === "rect" && q[1]) { x.strokeRect(q[0][0], q[0][1], q[1][0] - q[0][0], q[1][1] - q[0][1]); }
-      else if (it.tipo === "texto" && it.texto) {
-        const h = r.height * 0.045; x.font = `600 ${h}px "Segoe UI", system-ui, Arial`; x.textBaseline = "top";
-        if (it.color === "#FFFFFF") { x.lineWidth = Math.max(3, h * 0.12); x.strokeStyle = "rgba(0,0,0,.55)"; x.strokeText(it.texto, ...q[0]); }
-        else if (it.color === "#FFD23F") { x.lineWidth = Math.max(3, h * 0.12); x.strokeStyle = "rgba(0,0,0,.35)"; x.strokeText(it.texto, ...q[0]); }
-        x.fillText(it.texto, ...q[0]);
-      }
-      x.restore();
+    const x = this.cv.getContext("2d"); x.scale(d, d);
+    dibujarItems(x, this.items.values(), r.width, r.height);
+  }
+}
+
+// Dibuja los elementos de la pizarra en un contexto de canvas de W × H (también sirve para exportar)
+export function dibujarItems(x, items, W, H) {
+  x.lineCap = "round"; x.lineJoin = "round";
+  const P = (p) => [(p[0] / 100) * W, (p[1] / 100) * H], base = Math.max(2, W * 0.004);
+  for (const it of items) {
+    x.save(); x.strokeStyle = x.fillStyle = it.color || "#E53935"; x.globalAlpha = 1; x.lineWidth = base;
+    const q = it.pts.map(P);
+    if (it.tipo === "resaltar") { x.globalAlpha = 0.42; x.lineWidth = Math.max(6, W * 0.014); }
+    if (it.tipo === "lapiz" || it.tipo === "resaltar") { x.beginPath(); q.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b))); if (q.length === 1) x.lineTo(q[0][0] + 0.1, q[0][1]); x.stroke(); }
+    else if ((it.tipo === "linea" || it.tipo === "flecha") && q[1]) {
+      x.beginPath(); x.moveTo(...q[0]); x.lineTo(...q[1]); x.stroke();
+      if (it.tipo === "flecha") { const ang = Math.atan2(q[1][1] - q[0][1], q[1][0] - q[0][0]), L = Math.max(10, W * 0.018);
+        x.beginPath(); x.moveTo(...q[1]); x.lineTo(q[1][0] - L * Math.cos(ang - 0.45), q[1][1] - L * Math.sin(ang - 0.45));
+        x.lineTo(q[1][0] - L * Math.cos(ang + 0.45), q[1][1] - L * Math.sin(ang + 0.45)); x.closePath(); x.fill(); }
+    } else if (it.tipo === "rect" && q[1]) { x.strokeRect(q[0][0], q[0][1], q[1][0] - q[0][0], q[1][1] - q[0][1]); }
+    else if (it.tipo === "texto" && it.texto) {
+      const h = H * 0.045; x.font = `600 ${h}px "Segoe UI", system-ui, Arial`; x.textBaseline = "top";
+      if (it.color === "#FFFFFF" || it.color === "#FFD23F") { x.lineWidth = Math.max(3, h * 0.12); x.strokeStyle = it.color === "#FFFFFF" ? "rgba(0,0,0,.55)" : "rgba(0,0,0,.35)"; x.strokeText(it.texto, ...q[0]); }
+      x.fillText(it.texto, ...q[0]);
     }
+    x.restore();
   }
 }
 

@@ -138,6 +138,9 @@
         <button class="btn osc" id="hDeshacer" type="button" title="Deshacer (Z)">Deshacer</button>
         <button class="btn osc" id="hBorrar" type="button" title="Borrar todo lo dibujado en esta diapositiva (Supr)">Borrar todo</button>
         <button class="btn osc" id="hHoja" type="button" aria-pressed="false" title="Muestra una hoja en blanco para explicar (B)">Hoja en blanco</button></div>
+      <div class="fila" style="margin-top:6px"><span class="etq" style="margin:0;flex:1">Guardar lo trabajado:</span>
+        <button class="btn osc" id="gImg" type="button" title="Descarga lo que se ve ahora con las anotaciones, en PNG">Guardar imagen</button>
+        <button class="btn osc" id="gPdf" type="button" title="Un PDF con todas las diapositivas y hojas donde dibujaste">Guardar anotaciones (PDF)</button></div>
     </div>
     <div class="grupo" id="gCap"><p class="etq">Navegador en vivo: muestra una pestaña de tu Chrome (correo, YouTube, una página) solo cuando tú quieras</p>
       <div class="fila"><button class="btn osc" id="capElegir" type="button">Elegir pestaña o ventana</button>
@@ -195,8 +198,9 @@
 
 <script src="./vendor/qrcode.js"></script>
 <script src="./vendor/peerjs.min.js"></script>
+<script src="./vendor/jspdf.umd.min.js"></script>
 <script type="module">
-import { db, canal, urlsDeSlides, normalizar, Pizarra, conectarPizarra, COLORES, opcionesPeer, pctDe, qrSvg, base, uid, hora, REACCIONES, enlaceCamara, $, esc } from "./js/comun.js";
+import { db, canal, urlsDeSlides, normalizar, Pizarra, conectarPizarra, dibujarItems, COLORES, opcionesPeer, pctDe, qrSvg, base, uid, hora, REACCIONES, enlaceCamara, $, esc } from "./js/comun.js";
 const id = new URLSearchParams(location.search).get("id");
 const P0 = id && await db.leer(id);
 if (!P0) { document.body.innerHTML = '<p style="padding:30px">No se encontró la presentación en este navegador. <a href="./" style="color:#9fd">Ir a la biblioteca</a></p>'; throw 0; }
@@ -413,6 +417,52 @@ $("#capMostrar").onclick = () => {
   S.captura = !S.captura; pintarCaptura(); enviar();
 };
 addEventListener("pagehide", () => capStream?.getTracks().forEach((t) => t.stop()));
+
+// ---------- guardar anotaciones como imagen o PDF ----------
+const W1 = 1920, H1 = 1080;
+const cargarImg = (blob) => new Promise((ok, mal) => { const u = URL.createObjectURL(blob), i = new Image(); i.onload = () => { ok(i); setTimeout(() => URL.revokeObjectURL(u), 1000); }; i.onerror = mal; i.src = u; });
+function fondoDeVista(v) {
+  if (v === "hoja") return null;
+  const [sl, rec] = v.split("|"), r = rec && P.recursos.find((x) => x.id === rec.split(":")[0]);
+  if (r) return r.paginas?.length ? r.paginas[Math.min(Number(rec.split(":")[1]) || 0, r.paginas.length - 1)] : null;
+  return P.slides[Number(sl)] || null;
+}
+function nombreDeVista(v) {
+  if (v === "hoja") return "Hoja en blanco";
+  const [sl, rec] = v.split("|"), r = rec && P.recursos.find((x) => x.id === rec.split(":")[0]);
+  if (r) return r.nombre + (r.paginas?.length > 1 ? ` (página ${(Number(rec.split(":")[1]) || 0) + 1})` : "");
+  return "Diapositiva " + (Number(sl) + 1);
+}
+async function lienzoDeVista(v, captura) {
+  const cv = document.createElement("canvas"); cv.width = W1; cv.height = H1; const x = cv.getContext("2d");
+  x.fillStyle = "#fff"; x.fillRect(0, 0, W1, H1);
+  if (captura) { const vid = document.createElement("video"); vid.muted = true; vid.srcObject = capStream; await vid.play().catch(() => {}); await new Promise((r) => setTimeout(r, 150));
+    const k = Math.min(W1 / vid.videoWidth, H1 / vid.videoHeight); x.fillStyle = "#000"; x.fillRect(0, 0, W1, H1); x.drawImage(vid, (W1 - vid.videoWidth * k) / 2, (H1 - vid.videoHeight * k) / 2, vid.videoWidth * k, vid.videoHeight * k); vid.srcObject = null; }
+  else { const b = fondoDeVista(v); if (b) { const im = await cargarImg(b), k = Math.min(W1 / im.width, H1 / im.height); x.drawImage(im, (W1 - im.width * k) / 2, (H1 - im.height * k) / 2, im.width * k, im.height * k); } }
+  dibujarItems(x, (piz.vistas.get(v) || new Map()).values(), W1, H1);
+  return cv;
+}
+const nombreArchivo = (t) => (P.nombre + " - " + t).replace(/[\\/:*?"<>|]+/g, "").slice(0, 120);
+function descargar(blob, nombre) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 3000); }
+$("#gImg").onclick = async () => {
+  const v = piz.vista, cv = await lienzoDeVista(v, S.captura && capStream);
+  cv.toBlob((b) => descargar(b, nombreArchivo((S.captura ? "Pestaña en vivo" : nombreDeVista(v)) + ".png")), "image/png");
+};
+$("#gPdf").onclick = async () => {
+  const orden = (v) => (v === "hoja" ? 1e9 : (Number(v.split("|")[0]) || 0) * 1000 + (v.includes(":") ? 1 + (Number(v.split(":")[1]) || 0) : 0));
+  const vistas = [...piz.vistas.entries()].filter(([, m]) => m.size).map(([v]) => v).sort((a, b) => orden(a) - orden(b));
+  if (!vistas.length) { $("#gPdf").textContent = "Aún no hay anotaciones"; setTimeout(() => ($("#gPdf").textContent = "Guardar anotaciones (PDF)"), 2500); return; }
+  $("#gPdf").textContent = "Preparando…";
+  const { jsPDF } = window.jspdf, pdf = new jsPDF({ orientation: "landscape", unit: "px", format: [W1, H1], compress: true });
+  for (let i = 0; i < vistas.length; i++) {
+    if (i) pdf.addPage([W1, H1], "landscape");
+    const cv = await lienzoDeVista(vistas[i], false);
+    pdf.addImage(cv.toDataURL("image/jpeg", 0.88), "JPEG", 0, 0, W1, H1);
+    pdf.setFontSize(22); pdf.setTextColor(120); pdf.text(nombreDeVista(vistas[i]), 24, H1 - 20);
+  }
+  descargar(pdf.output("blob"), nombreArchivo("anotaciones " + new Date().toLocaleDateString("es-PE").replace(/\//g, "-") + ".pdf"));
+  $("#gPdf").textContent = "Guardar anotaciones (PDF)";
+};
 
 // ---------- notas ----------
 let editando = false, tg;

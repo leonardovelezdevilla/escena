@@ -1,9 +1,9 @@
 // Escena · primero la red (siempre la versión más nueva); sin internet, la última copia guardada.
-const CACHE = "escena-v15";
+const CACHE = "escena-v16";
 const BASE = [
   "./", "presentador", "pantalla", "movil", "guia", "manifest.webmanifest",
   "css/app.css", "js/comun.js", "js/desenfoque.js",
-  "vendor/pdf.min.mjs", "vendor/pdf.worker.min.mjs", "vendor/jszip.min.js", "vendor/peerjs.min.js", "vendor/qrcode.js",
+  "vendor/pdf.min.mjs", "vendor/pdf.worker.min.mjs", "vendor/jszip.min.js", "vendor/peerjs.min.js", "vendor/qrcode.js", "vendor/jspdf.umd.min.js",
   "img/icono-192.png", "img/icono-512.png",
 ];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BASE.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())); });
