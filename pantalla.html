@@ -65,6 +65,11 @@
   .chip button { font: 600 clamp(11px, .95vw, 15px) "Segoe UI", system-ui; background: var(--fondo); color: #fff; border: 0; border-radius: 999px; padding: .5em 1em; cursor: pointer; }
   .chip button[hidden] { display: none; }
   .control .chip { display: none; }
+  #cap { position: absolute; inset: 0; z-index: 4; background: #000; display: none; }
+  #cap.ver { display: block; }
+  #cap video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  #cap p { position: absolute; inset: 0; margin: 0; display: none; align-items: center; justify-content: center; color: #fff; font-size: 1.4cqw; text-align: center; padding: 0 10%; }
+  #cap p.ver { display: flex; }
   #web { position: absolute; inset: 0; background: #fff; display: none; z-index: 4; }
   #web.abierta { display: block; }
   #web iframe { width: 100%; height: 100%; border: 0; }
@@ -100,6 +105,7 @@
     <img id="slide" alt="Diapositiva">
     <div id="links"></div>
     <div id="rec"><div id="recCont"></div><span id="recPag"></span></div>
+    <div id="cap"><video muted playsinline autoplay></video><p id="capAviso"></p></div>
     <div id="web"><iframe title="Página enlazada" allow="autoplay; fullscreen; clipboard-write"></iframe></div>
     <div class="chip" id="chip" hidden><button id="chipNueva" type="button">Abrir en pestaña nueva</button><button id="chipVolver" type="button">Volver a la presentación</button></div>
     <div id="qrPub"></div><div id="preg"><small id="pregDe"></small><span id="pregTxt"></span></div>
@@ -142,7 +148,7 @@ const URLS = urlsDeSlides(P), N = URLS.length, sinCam = P.camara.modo === "ningu
 if (sinCam) { ["#bExp", "#bCam", "#bDis"].forEach((q) => ($(q).hidden = true)); }
 URLS.forEach((u) => { const i = new Image(); i.src = u; });
 
-const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null, color: "#E53935", pizarra: false };
+const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null, color: "#E53935", pizarra: false, captura: false };
 const ch = canal(id);
 const enviar = () => ch.postMessage({ t: "estado", s: { ...S } });
 
@@ -226,6 +232,17 @@ function pintarRecurso() {
   }
 }
 
+// ---------- navegador en vivo (la captura la hace la vista del presentador) ----------
+function pintarCaptura() {
+  const c = $("#cap"), v = c.querySelector("video"), av = $("#capAviso");
+  c.classList.toggle("ver", !!S.captura);
+  if (!S.captura) return;
+  let st = null; try { st = window.opener?.capturaEscena || null; } catch {}
+  if (st && v.srcObject !== st) { v.srcObject = st; v.play().catch(() => {}); }
+  av.classList.toggle("ver", !st);
+  av.textContent = st ? "" : "Para mostrar una pestaña, abre esta ventana con «Abrir ventana para compartir» desde la vista del presentador.";
+}
+
 // ---------- encuesta ----------
 let resultados = {};
 function pintarEncuesta() {
@@ -275,7 +292,7 @@ function pintar() {
   });
   const w = $("#web"), f = w.querySelector("iframe");
   if (S.web) { if (f.dataset.url !== S.web) { f.src = S.web; f.dataset.url = S.web; } w.classList.add("abierta"); } else w.classList.remove("abierta");
-  pintarRecurso(); pintarEncuesta();
+  pintarRecurso(); pintarEncuesta(); pintarCaptura();
   const qp = $("#qrPub"), urlPub = S.peer ? base() + "movil.html#v=" + S.peer : "";
   qp.classList.toggle("ver", !!(S.qrPublico && urlPub && !S.encuesta));
   if (S.qrPublico && urlPub && qp.dataset.url !== urlPub) { qp.dataset.url = urlPub; qp.innerHTML = qrSvg(urlPub) + "Escanea para preguntar o reaccionar"; }
@@ -301,6 +318,7 @@ ch.onmessage = ({ data }) => {
   else if (data.t === "hola-presentador") { enviar(); avisaCon(); }
   else if (data.t === "laser") piz.laser(data.x, data.y);
   else if (data.t === "dibujo") piz.op(data.o);
+  else if (data.t === "captura-nueva") { const v = $("#cap video"); v.srcObject = null; pintarCaptura(); }
   else if (data.t === "resultados") { resultados = data.r; pintarEncuesta(); }
   else if (data.t === "reaccion") reaccion(data.e);
   else if (data.t === "sub") { const s = $("#sub"); s.textContent = data.texto; s.classList.toggle("ver", !!data.texto); clearTimeout(s.t); s.t = setTimeout(() => s.classList.remove("ver"), 4000); }

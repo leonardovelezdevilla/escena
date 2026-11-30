@@ -6,6 +6,7 @@ Presenta diapositivas con la cámara de uno o varios expositores en una sola ven
 - Copia las notas del orador desde el .pptx original.
 - Expositores con la cámara de la computadora o desde otro dispositivo (VDO.Ninja).
 - Sin cámara (solo diapositivas), un solo espacio que cambia de expositor, o todos a la vez; círculo, redondeado o rectángulo; cámara al costado o encima.
+- Navegador en vivo: captura una pestaña de tu navegador con tus sesiones, la ves en privado y la muestras al público solo cuando quieras.
 - Recursos para saltar: otros PDF, imágenes, videos, YouTube y páginas web.
 - Pizarra: láser, lápiz, resaltador, líneas, flechas, recuadros, texto, borrador y hoja en blanco; subtítulos en vivo, encuestas con QR, preguntas y reacciones del público, control desde el celular, indicador de conexión de cámaras, cámara que se mueve y redimensiona, desenfoque de fondo en el navegador, modo ensayo con tiempos por diapositiva y grabación.
 - Lista de verificación antes de empezar (ventana compartida, cámaras, micrófono, celular, notas).

@@ -64,6 +64,10 @@
   .vlista .btn { min-height: 30px; padding: 6px 10px; font-size: 13px; }
   .nivel { width: 90px; height: 8px; background: #2a3846; border-radius: 4px; overflow: hidden; } .nivel div { height: 100%; width: 0; background: #3ccf7a; transition: width .1s; }
   .vtips { margin-top: 12px; font-size: 14px; color: #c5d2dd; } .vtips summary { cursor: pointer; color: #9fd; } .vtips ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
+  .capPrev { position: relative; margin-top: 8px; border-radius: 8px; overflow: hidden; background: #000; aspect-ratio: 16/9; max-width: 520px; }
+  .capPrev video { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .capPrev span { position: absolute; left: 8px; top: 8px; background: rgba(10,16,24,.8); color: #fff; font-size: 12px; padding: 3px 8px; border-radius: 999px; }
+  .capPrev.publico { outline: 3px solid #ef6b5b; } .capPrev.publico span { background: #c43d2b; }
   .color { width: 28px; height: 28px; min-height: 28px; padding: 0; border-radius: 50%; border: 2px solid #2e3f51; cursor: pointer; }
   .color[aria-pressed="true"] { outline: 3px solid #e9eef2; outline-offset: 2px; }
   .lista-preg { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
@@ -105,6 +109,13 @@
         <button class="btn osc" id="hDeshacer" type="button" title="Deshacer (Z)">Deshacer</button>
         <button class="btn osc" id="hBorrar" type="button" title="Borrar todo lo dibujado en esta diapositiva (Supr)">Borrar todo</button>
         <button class="btn osc" id="hHoja" type="button" aria-pressed="false" title="Muestra una hoja en blanco para explicar (B)">Hoja en blanco</button></div>
+    </div>
+    <div class="grupo" id="gCap"><p class="etq">Navegador en vivo: muestra una pestaña de tu Chrome (correo, YouTube, una página) solo cuando tú quieras</p>
+      <div class="fila"><button class="btn osc" id="capElegir" type="button">Elegir pestaña o ventana</button>
+        <button class="btn" id="capMostrar" type="button" hidden aria-pressed="false">Mostrar al público</button>
+        <button class="btn osc" id="capTerminar" type="button" hidden>Terminar</button>
+        <span class="etq" id="capEstado" style="margin:0"></span></div>
+      <div class="capPrev" id="capPrev" hidden><video id="capVid" muted playsinline autoplay></video><span id="capPriv">Solo tú ves esto</span></div>
     </div>
     <div class="grupo" id="gRec" hidden><p class="etq">Recursos para saltar</p><div class="fila" id="recursos"></div></div>
     <div class="grupo" id="gEnc" hidden><p class="etq">Encuestas</p><div class="fila" id="encuestas"></div></div>
@@ -165,7 +176,7 @@ document.title = P.nombre + " · Presentador";
 $("#titulo").textContent = P.nombre;
 document.documentElement.style.setProperty("--acento", P.tema.acento);
 const URLS = urlsDeSlides(P), N = URLS.length, sinCam = P.camara.modo === "ninguna", E = sinCam ? [] : P.expositores;
-const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null, color: "#E53935", pizarra: false };
+const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null, color: "#E53935", pizarra: false, captura: false };
 const ch = canal(id);
 const enviar = () => { ch.postMessage({ t: "estado", s: { ...S } }); aMoviles(); };
 const piz = new Pizarra($("#ahora"));
@@ -254,7 +265,7 @@ const avanzar = (d) => (recurso()?.paginas?.length > 1 ? pagina(d) : ir(S.slide 
 const cerrarOverlay = () => { S.web = null; S.recurso = null; S.video = null; pintar(); enviar(); };
 
 ch.onmessage = ({ data }) => {
-  if (data.t === "estado") { Object.assign(S, data.s); P.camara.pos = S.camPos; pintar(); aMoviles(); }
+  if (data.t === "estado") { Object.assign(S, data.s); P.camara.pos = S.camPos; if (!capStream) S.captura = false; pintar(); pintarCaptura(); aMoviles(); }
   else if (data.t === "hola-pantalla") { enviar(); enviarResultados(); }
   else if (data.t === "conexion") { conexion = data.estados; pintar(); }
   else if (data.t === "latido") { latido = Date.now(); }
@@ -297,6 +308,47 @@ const lapiz = conectarPizarra($("#ahora"), piz, () => S, (o) => ch.postMessage(o
 $("#hDeshacer").onclick = () => lapiz.deshacer();
 $("#hBorrar").onclick = () => lapiz.limpiar();
 $("#hHoja").onclick = () => { S.pizarra = !S.pizarra; pintar(); enviar(); };
+
+// ---------- navegador en vivo: captura de una pestaña o ventana ----------
+// La captura vive en esta ventana; la ventana para compartir la toma con window.opener.capturaEscena.
+let capStream = null;
+async function elegirCaptura() {
+  try {
+    const ctrl = "CaptureController" in window ? new CaptureController() : undefined;
+    const st = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: 30, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false,
+      selfBrowserSurface: "exclude", surfaceSwitching: "include", preferCurrentTab: false, ...(ctrl ? { controller: ctrl } : {}),
+    });
+    try { ctrl?.setFocusBehavior?.("no-focus-change"); } catch {}
+    capStream?.getTracks().forEach((t) => t.stop());
+    capStream = st; window.capturaEscena = st;
+    $("#capVid").srcObject = st;
+    st.getVideoTracks()[0].onended = terminarCaptura;
+    $("#capPrev").hidden = false; $("#capMostrar").hidden = false; $("#capTerminar").hidden = false;
+    $("#capElegir").textContent = "Cambiar pestaña";
+    pintarCaptura(); enviar(); ch.postMessage({ t: "captura-nueva" });
+  } catch (e) { if (e.name !== "NotAllowedError") console.warn(e); }
+}
+function terminarCaptura() {
+  capStream?.getTracks().forEach((t) => t.stop()); capStream = null; window.capturaEscena = null;
+  S.captura = false; $("#capPrev").hidden = true; $("#capMostrar").hidden = true; $("#capTerminar").hidden = true;
+  $("#capElegir").textContent = "Elegir pestaña o ventana"; pintarCaptura(); enviar();
+}
+function pintarCaptura() {
+  const b = $("#capMostrar"); b.setAttribute("aria-pressed", String(S.captura));
+  b.textContent = S.captura ? "Ocultar al público" : "Mostrar al público";
+  $("#capPrev").classList.toggle("publico", S.captura);
+  $("#capPriv").textContent = S.captura ? "El público ve esto" : "Solo tú ves esto";
+  $("#capEstado").textContent = capStream ? (S.captura ? "En pantalla" : "Lista, oculta al público") : "";
+}
+$("#capElegir").onclick = elegirCaptura;
+$("#capTerminar").onclick = terminarCaptura;
+$("#capMostrar").onclick = () => {
+  if (!capStream) return;
+  if (!S.captura && !(win && !win.closed)) { $("#capEstado").textContent = "Primero abre la ventana para compartir."; return; }
+  S.captura = !S.captura; pintarCaptura(); enviar();
+};
+addEventListener("pagehide", () => capStream?.getTracks().forEach((t) => t.stop()));
 
 // ---------- notas ----------
 let editando = false, tg;
@@ -528,7 +580,7 @@ addEventListener("keydown", (e) => {
   else if (k.toLowerCase() === "z") lapiz.deshacer();
   else if (k === "Delete") lapiz.limpiar();
   else if (k.toLowerCase() === "b") { S.pizarra = !S.pizarra; pintar(); enviar(); }
-  else if (k === "Escape") { if (S.web || S.recurso) cerrarOverlay(); else if (S.herr !== "ninguna") herr(S.herr); }
+  else if (k === "Escape") { if (S.captura) { S.captura = false; pintarCaptura(); enviar(); } else if (S.web || S.recurso) cerrarOverlay(); else if (S.herr !== "ninguna") herr(S.herr); }
 });
 URLS.forEach((u) => { const i = new Image(); i.src = u; });
 tick(); pintar();
