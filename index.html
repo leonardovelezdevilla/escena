@@ -259,7 +259,7 @@ async function biblioteca() {
 }
 function presentar(p) {
   if (!p.slides.length) { aviso("Primero sube el PDF de la presentación."); return; }
-  open("./presentador.html?id=" + p.id, "_blank");
+  location.href = "./presentador.html?id=" + p.id;
 }
 $("#bNueva").onclick = async () => { const p = nuevaPresentacion(); await db.guardar(p); location.hash = "#/p/" + p.id; };
 
