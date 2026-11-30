@@ -5,9 +5,10 @@ Presenta diapositivas con la cámara de uno o varios expositores en una sola ven
 - Sube la presentación en PDF; los hipervínculos se abren dentro de la presentación.
 - Copia las notas del orador desde el .pptx original.
 - Expositores con la cámara de la computadora o desde otro dispositivo (VDO.Ninja).
-- Un solo espacio que cambia de expositor, o todos a la vez; círculo, redondeado o rectángulo; cámara al costado o encima.
+- Sin cámara (solo diapositivas), un solo espacio que cambia de expositor, o todos a la vez; círculo, redondeado o rectángulo; cámara al costado o encima.
 - Recursos para saltar: otros PDF, imágenes, videos, YouTube y páginas web.
 - Láser y resaltador, subtítulos en vivo, encuestas con QR, preguntas y reacciones del público, control desde el celular, indicador de conexión de cámaras, cámara que se mueve y redimensiona, desenfoque de fondo en el navegador, modo ensayo con tiempos por diapositiva y grabación.
+- Lista de verificación antes de empezar (ventana compartida, cámaras, micrófono, celular, notas).
 - Se instala como app (PWA) y funciona sin internet una vez abierta.
 - Todo se guarda en el navegador (IndexedDB). Exporta e importa en .zip.
 

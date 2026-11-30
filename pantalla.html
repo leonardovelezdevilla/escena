@@ -137,10 +137,11 @@ document.title = P.nombre + " · Pantalla";
 stage.style.setProperty("--fondo", P.tema.fondo);
 stage.style.setProperty("--acento", P.tema.acento);
 $("#top").textContent = P.texto || "";
-const URLS = urlsDeSlides(P), N = URLS.length, E = P.expositores;
+const URLS = urlsDeSlides(P), N = URLS.length, sinCam = P.camara.modo === "ninguna", E = sinCam ? [] : P.expositores;
+if (sinCam) { ["#bExp", "#bCam", "#bDis"].forEach((q) => ($(q).hidden = true)); }
 URLS.forEach((u) => { const i = new Image(); i.src = u; });
 
-const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null };
+const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null };
 const ch = canal(id);
 const enviar = () => ch.postMessage({ t: "estado", s: { ...S } });
 
@@ -249,6 +250,7 @@ function fit() {
 const pct = (el, r) => Object.assign(el.style, { left: r.x + "%", top: r.y + "%", width: r.w + "%", height: r.h + "%" });
 let ultimaVista = "";
 function pintar() {
+  if (sinCam) S.diseno = "superpuesta";
   stage.className = S.diseno + (S.herr !== "ninguna" ? " conherr" : "");
   stage.classList.toggle("apagadas", !S.cams);
   const g = geometria({ ...P.camara, diseno: S.diseno, pos: S.diseno === "superpuesta" ? S.camPos : null }, E.length, S.activo);
@@ -303,6 +305,7 @@ ch.onmessage = ({ data }) => {
   else if (data.t === "sub") { const s = $("#sub"); s.textContent = data.texto; s.classList.toggle("ver", !!data.texto); clearTimeout(s.t); s.t = setTimeout(() => s.classList.remove("ver"), 4000); }
 };
 ch.postMessage({ t: "hola-pantalla" });
+setInterval(() => ch.postMessage({ t: "latido" }), 2000);
 
 // reacciones del público: suben flotando desde la esquina inferior derecha de la diapositiva
 function reaccion(e) {
@@ -354,9 +357,9 @@ addEventListener("pointerup", () => (trazoId = null));
 const herr = (h) => { S.herr = S.herr === h ? "ninguna" : h; if (S.herr !== "laser") { piz.laser(null); ch.postMessage({ t: "laser", x: null }); } pintar(); enviar(); };
 const acciones = {
   next: () => (S.recurso ? pagina(1) : ir(S.slide + 1)), prev: () => (S.recurso ? pagina(-1) : ir(S.slide - 1)),
-  exp: () => { S.activo = (S.activo + 1) % E.length; pintar(); enviar(); },
+  exp: () => { if (!E.length) return; S.activo = (S.activo + 1) % E.length; pintar(); enviar(); },
   cam: () => { S.cams = !S.cams; pintar(); enviar(); },
-  dis: () => { S.diseno = S.diseno === "lado" ? "superpuesta" : "lado"; pintar(); enviar(); },
+  dis: () => { if (sinCam) return; S.diseno = S.diseno === "lado" ? "superpuesta" : "lado"; pintar(); enviar(); },
   full: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
 };
 $("#bPrev").onclick = acciones.prev; $("#bNext").onclick = acciones.next; $("#bExp").onclick = acciones.exp;

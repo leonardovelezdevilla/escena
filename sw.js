@@ -1,5 +1,5 @@
 // Escena · funciona sin internet una vez abierta (las cámaras remotas, encuestas y control por celular sí necesitan internet)
-const CACHE = "escena-v4";
+const CACHE = "escena-v5";
 const BASE = [
   "./", "presentador", "pantalla", "movil", "guia", "manifest.webmanifest",
   "css/app.css", "js/comun.js", "js/desenfoque.js",

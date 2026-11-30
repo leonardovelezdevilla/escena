@@ -118,7 +118,8 @@
       <div class="caja">
         <h2>Cámaras</h2>
         <div class="campo"><label for="cModo">Cómo aparecen</label>
-          <select id="cModo"><option value="uno">Un solo espacio: se ve quien habla</option><option value="todos">Todos a la vez</option></select></div>
+          <select id="cModo"><option value="uno">Un solo espacio: se ve quien habla</option><option value="todos">Todos a la vez</option><option value="ninguna">Sin cámara: solo diapositivas</option></select></div>
+        <div id="wCamOpc">
         <div class="dos">
           <div class="campo"><label for="cForma">Forma</label>
             <select id="cForma"><option value="circulo">Círculo</option><option value="redondeado">Redondeada</option><option value="rectangulo">Rectángulo</option></select></div>
@@ -132,6 +133,7 @@
         <div class="dos">
           <div class="campo"><label for="cFondo">Color de fondo</label><input type="color" id="cFondo"></div>
           <div class="campo"><label for="cAcento">Color del borde</label><input type="color" id="cAcento"></div>
+        </div>
         </div>
       </div>
     </aside>
@@ -153,7 +155,7 @@
         </div>
       </div>
 
-      <div class="caja" style="margin-bottom:18px">
+      <div class="caja" style="margin-bottom:18px" id="cajaExp">
         <h2>Expositores</h2>
         <div id="exps"></div>
         <button class="btn sec" id="bAddExp" type="button" style="margin-top:10px">Agregar expositor</button>
@@ -258,7 +260,7 @@ function editor() {
   enlazar("#pNombre", () => P.nombre, (v) => { P.nombre = v || "Presentación sin título"; $("#eTitulo").textContent = P.nombre; });
   enlazar("#pTexto", () => P.texto, (v) => (P.texto = v));
   enlazar("#pDur", () => P.duracion, (v) => (P.duracion = Math.max(1, Number(v) || 15)));
-  enlazar("#cModo", () => P.camara.modo, (v) => (P.camara.modo = v));
+  enlazar("#cModo", () => P.camara.modo, (v) => { P.camara.modo = v; setTimeout(slides, 0); });
   enlazar("#cForma", () => P.camara.forma, (v) => (P.camara.forma = v));
   enlazar("#cTam", () => P.camara.tam, (v) => (P.camara.tam = v));
   enlazar("#cDis", () => P.camara.diseno, (v) => (P.camara.diseno = v));
@@ -269,14 +271,16 @@ function editor() {
 }
 
 function previa() {
-  const V = $("#previa"), c = P.camara, n = P.expositores.length;
+  const V = $("#previa"), c = P.camara, sinCam = c.modo === "ninguna", n = sinCam ? 0 : P.expositores.length;
+  $("#wCamOpc").hidden = sinCam; $("#cajaExp").hidden = sinCam;
   $("#wEsq").style.display = c.diseno === "superpuesta" ? "" : "none";
   V.style.background = P.tema.fondo;
-  const g = geometria(c, n, 0);
+  const g = geometria(sinCam ? { ...c, diseno: "superpuesta" } : c, n, 0);
   const img = urls[0] ? `<img src="${urls[0]}" alt="">` : "";
   V.innerHTML = `<div class="s" style="left:${g.slide.x}%;top:${g.slide.y}%;width:${g.slide.w}%;height:${g.slide.h}%">${img}</div>` +
     g.cams.map((k, i) => `<div class="c ${c.forma} ${k.visible ? "" : "oculta"}" style="left:${k.x}%;top:${k.y}%;width:${k.w}%;height:${k.h}%;box-shadow:0 0 0 2px ${P.tema.acento};${k.visible ? "" : "display:none"}">${esc(iniciales(P.expositores[i].nombre))}</div>`).join("");
-  $("#previaTxt").textContent = n > 1 && c.modo === "uno"
+  $("#previaTxt").textContent = sinCam ? "Solo diapositivas, a pantalla completa. Igual tienes notas, láser, recursos, encuestas y control desde el celular."
+    : n > 1 && c.modo === "uno"
     ? "Los expositores comparten el mismo espacio. Al presentar cambias quién aparece con sus botones o asignándolo por diapositiva."
     : n > 1 ? "Todos los expositores aparecen a la vez." : "";
 }

@@ -53,6 +53,17 @@
   dialog td:first-child, dialog th:first-child { text-align: left; }
   #qrCel svg { width: 240px; height: 240px; background: #fff; border-radius: 8px; display: block; margin: 10px auto; }
   .tabla { max-height: 55vh; overflow: auto; }
+  #dVerif { width: min(620px, 94vw); }
+  .vestado { margin: 0 0 12px; padding: 10px 12px; border-radius: 8px; font-weight: 600; background: #3a2c12; color: #f3d39b; }
+  .vestado.ok { background: #123a26; color: #8fe0b0; }
+  .vlista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+  .vlista li { display: flex; gap: 10px; align-items: center; background: #1d2834; border-radius: 8px; padding: 9px 12px; font-size: 15px; }
+  .vlista li .t { flex: 1; } .vlista li small { display: block; color: #8ea2b4; font-size: 13px; }
+  .vlista .ic { width: 22px; height: 22px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 13px; font-weight: 700; background: #5d6d7c; color: #10161d; }
+  .vlista .ok .ic { background: #3ccf7a; } .vlista .mal .ic { background: #ef6b5b; } .vlista .info .ic { background: #7fa6c4; }
+  .vlista .btn { min-height: 30px; padding: 6px 10px; font-size: 13px; }
+  .nivel { width: 90px; height: 8px; background: #2a3846; border-radius: 4px; overflow: hidden; } .nivel div { height: 100%; width: 0; background: #3ccf7a; transition: width .1s; }
+  .vtips { margin-top: 12px; font-size: 14px; color: #c5d2dd; } .vtips summary { cursor: pointer; color: #9fd; } .vtips ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
   .lista-preg { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
   .lista-preg:empty::before { content: "Las preguntas que envíe el público aparecerán aquí."; font-size: 13px; color: #6f8293; }
   .preg { background: #1d2834; border-radius: 8px; padding: 8px 10px; display: flex; gap: 8px; align-items: center; font-size: 15px; }
@@ -68,6 +79,7 @@
   <button class="btn osc" id="bSub" type="button" aria-pressed="false">Subtítulos</button>
   <button class="btn osc rojo" id="bGrabar" type="button" aria-pressed="false">Grabar</button>
   <button class="btn osc" id="bTiempos" type="button">Tiempos</button>
+  <button class="btn osc" id="bVerif" type="button">Verificar</button>
   <a href="./">Biblioteca</a>
 </header>
 <main>
@@ -115,13 +127,21 @@
   <p style="margin:0;color:#b8c6d2;font-size:14px">Escanea con tu celular. Podrás avanzar, cambiar de expositor y leer tus notas. Este código es solo para ti: no lo muestres en pantalla.</p>
   <div id="qrCel"></div><p id="celEstado" style="text-align:center;font-size:14px;color:#9fb3c4;margin:0 0 12px"></p>
   <div class="fila" style="justify-content:flex-end"><button class="btn osc" id="celCopiar" type="button">Copiar enlace</button><button class="btn" id="celCerrar" type="button">Cerrar</button></div></dialog>
+<dialog id="dVerif" aria-labelledby="vTit"><h2 id="vTit">Antes de empezar</h2>
+  <p id="vEstado" class="vestado"></p>
+  <ul id="vLista" class="vlista"></ul>
+  <details class="vtips"><summary>Cómo compartir en Teams</summary>
+    <ol><li>En Teams pulsa <b>Compartir</b> y elige <b>Ventana</b>.</li><li>Elige la ventana <b>«Escena · Pantalla»</b>, no la pantalla completa, para que nadie vea tus notas.</li>
+    <li>Si vas a pasar videos con sonido, activa <b>Incluir el audio de la computadora</b>.</li><li>No minimices la ventana compartida; puedes dejarla detrás de esta.</li>
+    <li>Si usas cámara en Escena, apaga la de Teams para no aparecer dos veces.</li></ol></details>
+  <div class="fila" style="justify-content:flex-end;margin-top:14px"><button class="btn osc" id="vCerrar" type="button">Cerrar</button><button class="btn" id="vEmpezar" type="button">Empezar y arrancar el cronómetro</button></div></dialog>
 <dialog id="dTiempos"><h2>Tiempos por diapositiva</h2><div class="tabla" id="tabla"></div>
   <div class="fila" style="justify-content:flex-end;margin-top:12px"><button class="btn osc" id="tLimpiar" type="button">Reiniciar tiempos</button><button class="btn" id="tCerrar" type="button">Cerrar</button></div></dialog>
 
 <script src="./vendor/qrcode.js"></script>
 <script src="./vendor/peerjs.min.js"></script>
 <script type="module">
-import { db, canal, urlsDeSlides, normalizar, Pizarra, pctDe, qrSvg, base, uid, hora, REACCIONES, $, esc } from "./js/comun.js";
+import { db, canal, urlsDeSlides, normalizar, Pizarra, pctDe, qrSvg, base, uid, hora, REACCIONES, enlaceCamara, $, esc } from "./js/comun.js";
 const id = new URLSearchParams(location.search).get("id");
 const P0 = id && await db.leer(id);
 if (!P0) { document.body.innerHTML = '<p style="padding:30px">No se encontró la presentación en este navegador. <a href="./" style="color:#9fd">Ir a la biblioteca</a></p>'; throw 0; }
@@ -129,8 +149,8 @@ const P = normalizar(P0);
 document.title = P.nombre + " · Presentador";
 $("#titulo").textContent = P.nombre;
 document.documentElement.style.setProperty("--acento", P.tema.acento);
-const URLS = urlsDeSlides(P), N = URLS.length, E = P.expositores;
-const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null };
+const URLS = urlsDeSlides(P), N = URLS.length, sinCam = P.camara.modo === "ninguna", E = sinCam ? [] : P.expositores;
+const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: sinCam ? "superpuesta" : P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null, camPos: P.camara.pos || null, qrPublico: false, pregunta: null };
 const ch = canal(id);
 const enviar = () => { ch.postMessage({ t: "estado", s: { ...S } }); aMoviles(); };
 const piz = new Pizarra($("#ahora"), "#FFD23F");
@@ -220,12 +240,14 @@ ch.onmessage = ({ data }) => {
   if (data.t === "estado") { Object.assign(S, data.s); P.camara.pos = S.camPos; pintar(); aMoviles(); }
   else if (data.t === "hola-pantalla") { enviar(); enviarResultados(); }
   else if (data.t === "conexion") { conexion = data.estados; pintar(); }
+  else if (data.t === "latido") { latido = Date.now(); }
   else if (data.t === "laser") piz.laser(data.x, data.y);
   else if (data.t === "trazo") piz.trazo(data.id, data.x, data.y);
   else if (data.t === "limpiar") piz.limpiar();
   else if (data.t === "vprog") { vprog = data; const el = $("#vTiempo"); if (el) el.textContent = hora(data.cur) + " / " + hora(data.dur); }
 };
 ch.postMessage({ t: "hola-presentador" });
+if (sinCam) ["#bCam", "#bDis", "#exps"].forEach((q) => ($(q).hidden = true));
 
 $("#prev").onclick = () => avanzar(-1);
 $("#next").onclick = () => avanzar(1);
@@ -402,6 +424,60 @@ $("#bCel").onclick = async () => {
 $("#celCerrar").onclick = () => $("#dCel").close();
 $("#celCopiar").onclick = async () => { await navigator.clipboard.writeText(enlaceCel()); $("#celEstado").textContent = "Enlace copiado."; };
 
+// ---------- lista de verificación antes de empezar ----------
+let latido = 0, micOk = false, micStream = null, ivVerif = null;
+const fila = (estado, texto, detalle, accion) => {
+  const li = document.createElement("li"); li.className = estado;
+  li.innerHTML = `<span class="ic" aria-hidden="true">${estado === "ok" ? "✓" : estado === "mal" ? "!" : "i"}</span><span class="t">${texto}${detalle ? `<small>${detalle}</small>` : ""}</span>`;
+  if (accion) li.appendChild(accion);
+  return li;
+};
+function verificar() {
+  const L = $("#vLista"); L.innerHTML = ""; const faltan = [];
+  const pantallaOk = Date.now() - latido < 5000 || (win && !win.closed);
+  if (!pantallaOk) faltan.push("abrir la ventana para compartir");
+  L.appendChild(fila(pantallaOk ? "ok" : "mal", "Ventana para compartir abierta", pantallaOk ? "Compártela en tu reunión." : "Es la ventana que verá el público.", pantallaOk ? null : btn("Abrir ventana", () => $("#abrir").click())));
+  E.forEach((e, i) => {
+    const ok = conexion[i] === true;
+    if (!ok) faltan.push("la cámara de " + e.nombre);
+    const det = ok ? "Se ve en la pantalla." : e.fuente === "local" ? (pantallaOk ? "Permite el acceso a la cámara en la ventana para compartir, o ciérrala en Teams si la está usando." : "Se activa al abrir la ventana para compartir.") : "Envíale su enlace y que lo abra en su celular o laptop.";
+    L.appendChild(fila(ok ? "ok" : "mal", "Cámara de " + esc(e.nombre), det, ok || e.fuente === "local" ? null : btn("Copiar su enlace", async () => { await navigator.clipboard.writeText(enlaceCamara(e)); })));
+  });
+  const nivel = document.createElement("span"); nivel.className = "nivel"; nivel.innerHTML = "<div></div>";
+  const liMic = fila(micOk ? "ok" : "info", "Micrófono", micOk ? "Se escucha bien." : "Recomendado si usarás subtítulos o grabarás. Habla para probarlo.", micStream ? nivel : btn("Probar micrófono", probarMic));
+  L.appendChild(liMic);
+  const celOk = [...conns].some((c) => c.esControl);
+  L.appendChild(fila(celOk ? "ok" : "info", "Control desde el celular", celOk ? "Conectado." : "Opcional.", celOk ? null : btn("Mostrar código", () => $("#bCel").click())));
+  const sinNotas = URLS.map((_, i) => i).filter((i) => !(P.notas[i] || "").trim()).length;
+  L.appendChild(fila(sinNotas ? "info" : "ok", sinNotas ? `${sinNotas} diapositiva${sinNotas === 1 ? "" : "s"} sin notas` : "Todas las diapositivas tienen notas", sinNotas ? "Puedes agregarlas con «Editar» mientras presentas." : ""));
+  const nEnl = P.links.flat().length, nRec = P.recursos.length, nEnc = P.encuestas.length;
+  if (nEnl + nRec + nEnc) L.appendChild(fila("info", "Material listo para usar", [nEnl && `${nEnl} enlace${nEnl === 1 ? "" : "s"} en las diapositivas`, nRec && `${nRec} recurso${nRec === 1 ? "" : "s"}`, nEnc && `${nEnc} encuesta${nEnc === 1 ? "" : "s"}`].filter(Boolean).join(" · ")));
+  const est = $("#vEstado");
+  est.classList.toggle("ok", !faltan.length);
+  est.textContent = faltan.length ? "Falta: " + faltan.join(", ") + "." : "Todo listo. Comparte la ventana «Escena · Pantalla» y empieza.";
+}
+async function probarMic() {
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const ac = new AudioContext(), an = ac.createAnalyser(); an.fftSize = 512; ac.createMediaStreamSource(micStream).connect(an);
+    const d = new Uint8Array(an.fftSize);
+    const loop = () => {
+      if (!micStream) { ac.close(); return; }
+      an.getByteTimeDomainData(d); let m = 0; for (const v of d) m = Math.max(m, Math.abs(v - 128));
+      const b = document.querySelector(".nivel div"); if (b) b.style.width = Math.min(100, m * 1.6) + "%";
+      if (m > 18 && !micOk) { micOk = true; verificar(); }
+      requestAnimationFrame(loop);
+    };
+    loop(); verificar();
+  } catch { alert("No se pudo usar el micrófono. Revisa el permiso del navegador."); }
+}
+function abrirVerif() { verificar(); $("#dVerif").showModal(); clearInterval(ivVerif); ivVerif = setInterval(verificar, 1500); }
+function cerrarVerif() { $("#dVerif").close(); clearInterval(ivVerif); micStream?.getTracks().forEach((t) => t.stop()); micStream = null; }
+$("#bVerif").onclick = abrirVerif;
+$("#vCerrar").onclick = cerrarVerif;
+$("#dVerif").addEventListener("cancel", () => { clearInterval(ivVerif); micStream?.getTracks().forEach((t) => t.stop()); micStream = null; });
+$("#vEmpezar").onclick = () => { cerrarVerif(); if (!t0) $("#tPlay").click(); };
+
 // ---------- preguntas del público ----------
 let nReac = 0;
 function agregarPregunta(q) {
@@ -429,6 +505,7 @@ addEventListener("keydown", (e) => {
 });
 URLS.forEach((u) => { const i = new Image(); i.src = u; });
 tick(); pintar();
+setTimeout(abrirVerif, 300);
 </script>
 </body>
 </html>
