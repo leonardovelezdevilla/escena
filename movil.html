@@ -78,14 +78,25 @@ let dev = ""; try { dev = localStorage.getItem("escena-dev") || ""; if (!dev) { 
 let conn = null, ultimo = null;
 const elegidas = {};
 
-function conectar() {
+let opciones = null, intentos = 0;
+async function conectar() {
   if (!host) { $("#estado").textContent = "Este enlace no es válido. Escanea de nuevo el código."; return; }
-  const peer = new Peer({ debug: 0 });
+  if (!opciones) { try { const d = await (await fetch("/api/turn", { cache: "no-store" })).json(); opciones = { debug: 0, config: { iceServers: d.iceServers?.length ? d.iceServers : [{ urls: "stun:stun.cloudflare.com:3478" }] } }; } catch { opciones = { debug: 0 }; } }
+  intentos++;
+  const peer = new Peer(opciones);
   peer.on("open", () => {
     conn = peer.connect(host, { reliable: true });
-    conn.on("open", () => { $("#estado").textContent = modoControl ? "Conectado. Controlas la presentación." : "Conectado."; if (modoControl) conn.send({ t: "hola", k: token }); });
+    const espera = setTimeout(() => {
+      if (conn && !conn.open) {
+        $("#estado").textContent = intentos < 3 ? "La conexión está tardando. Reintentando…" : "No se pudo conectar. Prueba conectando el celular a la misma WiFi que la computadora.";
+        try { peer.destroy(); } catch {}
+        if (intentos < 3) setTimeout(conectar, 1000);
+      }
+    }, 15000);
+    conn.on("open", () => {
+      clearTimeout(espera); intentos = 0; $("#estado").textContent = modoControl ? "Conectado. Controlas la presentación." : "Conectado."; if (modoControl) conn.send({ t: "hola", k: token }); });
     conn.on("data", recibir);
-    conn.on("close", () => { $("#estado").textContent = "Se perdió la conexión. Reintentando…"; setTimeout(conectar, 2000); });
+    conn.on("close", () => { $("#estado").textContent = "Se perdió la conexión. Reintentando…"; try { peer.destroy(); } catch {} setTimeout(conectar, 2000); });
   });
   peer.on("error", (e) => { $("#estado").textContent = e.type === "peer-unavailable" ? "La presentación no está abierta. Pide que abran la vista del presentador." : "No se pudo conectar. Revisa tu internet."; });
 }

@@ -167,7 +167,7 @@
 <script src="./vendor/qrcode.js"></script>
 <script src="./vendor/peerjs.min.js"></script>
 <script type="module">
-import { db, canal, urlsDeSlides, normalizar, Pizarra, conectarPizarra, COLORES, pctDe, qrSvg, base, uid, hora, REACCIONES, enlaceCamara, $, esc } from "./js/comun.js";
+import { db, canal, urlsDeSlides, normalizar, Pizarra, conectarPizarra, COLORES, opcionesPeer, pctDe, qrSvg, base, uid, hora, REACCIONES, enlaceCamara, $, esc } from "./js/comun.js";
 const id = new URLSearchParams(location.search).get("id");
 const P0 = id && await db.leer(id);
 if (!P0) { document.body.innerHTML = '<p style="padding:30px">No se encontró la presentación en este navegador. <a href="./" style="color:#9fd">Ir a la biblioteca</a></p>'; throw 0; }
@@ -441,8 +441,8 @@ let peer = null, peerListo = null; const conns = new Set(), token = uid(12);
 const votos = {}; // { encuestaId: Map(dispositivo -> opción) }
 function asegurarPeer() {
   if (peerListo) return peerListo;
-  peerListo = new Promise((ok) => {
-    peer = new Peer("escena-" + uid(14), { debug: 0 });
+  peerListo = new Promise(async (ok) => {
+    peer = new Peer("escena-" + uid(14), await opcionesPeer());
     peer.on("open", (pid) => { S.peer = pid; enviar(); ok(pid); });
     peer.on("connection", (c) => {
       c.on("open", () => { conns.add(c); c.send(estadoMovil(false)); });

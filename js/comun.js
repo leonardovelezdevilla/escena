@@ -255,3 +255,14 @@ export function qrSvg(texto) {
 export const base = () => location.href.replace(/[^/]*([?#].*)?$/, "");
 
 export const REACCIONES = ["👏", "❤️", "😂", "😮", "👍", "🔥"];
+
+// ---------- Servidores para conectar el celular aunque esté en otra red ----------
+export async function opcionesPeer() {
+  const base = [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }];
+  try {
+    const r = await fetch("/api/turn", { cache: "no-store" });
+    const d = await r.json();
+    if (d.iceServers?.length) return { debug: 0, config: { iceServers: d.iceServers } };
+  } catch {}
+  return { debug: 0, config: { iceServers: base } };
+}
