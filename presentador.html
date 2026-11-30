@@ -7,118 +7,234 @@
 <link rel="stylesheet" href="./css/app.css">
 <style>
   body { background: #10161d; color: #e9eef2; height: 100vh; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; }
-  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; border-bottom: 1px solid #253240; }
-  header h1 { font-size: 16px; margin: 0; font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  header a { color: #9fb3c4; font-size: 14px; }
-  main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 16px; padding: 16px 18px; min-height: 0; }
-  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  header { display: flex; align-items: center; gap: 8px; padding: 8px 18px; border-bottom: 1px solid #253240; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 8px 0 0; font-weight: 600; flex: 1; min-width: 140px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header a { color: #9fb3c4; font-size: 14px; margin-left: 6px; }
+  main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 16px; padding: 14px 18px; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .col.izq { overflow: auto; }
   .marco { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 16/9; }
-  .marco img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .marco img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; }
+  .marco.herr { cursor: crosshair; }
   .etq { font-size: 12px; color: #8ea2b4; margin: 0 0 4px; }
-  #notas { flex: 1; overflow: auto; background: #18212b; border-radius: 8px; padding: 16px 18px; line-height: 1.55; white-space: pre-wrap; font-size: var(--fs, 20px); min-height: 120px; }
-  #notasEd { flex: 1; min-height: 120px; background: #1d2834; color: #e9eef2; border: 1px solid var(--acento, #13A89E); border-radius: 8px; padding: 16px 18px; font: var(--fs, 20px)/1.55 "Segoe UI", system-ui; resize: none; }
+  #notas { flex: 1; overflow: auto; background: #18212b; border-radius: 8px; padding: 16px 18px; line-height: 1.55; white-space: pre-wrap; font-size: var(--fs, 20px); min-height: 110px; }
   #notas.vacias { color: #6f8293; font-style: italic; }
-  .reloj { display: flex; align-items: center; gap: 10px; }
+  #notasEd { flex: 1; min-height: 110px; background: #1d2834; color: #e9eef2; border: 1px solid var(--acento, #13A89E); border-radius: 8px; padding: 16px 18px; font: var(--fs, 20px)/1.55 "Segoe UI", system-ui; resize: none; }
+  .reloj { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   #tiempo { font: 600 34px/1 "Segoe UI", system-ui; font-variant-numeric: tabular-nums; }
-  #tiempo.aviso { color: #E9A23B; } #tiempo.fin { color: #ef6b5b; }
-  .fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  footer { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 18px 14px; border-top: 1px solid #253240; }
+  .aviso { color: #E9A23B !important; } .fin { color: #ef6b5b !important; }
+  #tSlide { font-size: 13px; color: #9fb3c4; font-variant-numeric: tabular-nums; width: 100%; }
+  .fila { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .grupo { background: #151d26; border-radius: 8px; padding: 8px 10px; }
+  .grupo .etq { margin-bottom: 6px; }
+  footer { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 18px 12px; border-top: 1px solid #253240; }
   footer .sep { flex: 1; }
+  .btn { min-height: 34px; padding: 8px 12px; }
   .btn.osc { background: #223040; color: #e9eef2; border-color: #2e3f51; }
   .btn.osc:hover { background: #2c3e52; }
   .btn.osc[aria-pressed="true"] { background: var(--acento, #13A89E); border-color: transparent; color: #fff; }
+  .btn.rojo[aria-pressed="true"] { background: #c43d2b; }
+  .btn:disabled { opacity: .45; }
   #cuenta { font: 600 16px "Segoe UI", system-ui; min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
-  #exps { display: flex; gap: 6px; flex-wrap: wrap; }
-  #salto { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); background: var(--acento, #13A89E); color: #fff; padding: 8px 16px; border-radius: 8px; font-weight: 600; display: none; }
-  #webAviso { display: none; background: #3a2c12; color: #f3d39b; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
-  #webAviso.ver { display: flex; gap: 10px; align-items: center; }
+  .punto { width: 9px; height: 9px; border-radius: 50%; background: #5d6d7c; display: inline-block; flex: none; }
+  .punto.ok { background: #3ccf7a; box-shadow: 0 0 0 3px rgba(60,207,122,.2); } .punto.mal { background: #ef6b5b; }
+  #salto { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); background: var(--acento, #13A89E); color: #fff; padding: 8px 16px; border-radius: 8px; font-weight: 600; display: none; z-index: 30; }
+  #recBar { display: none; background: #2a2412; color: #f3d39b; border-radius: 8px; padding: 8px 10px; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+  #recBar.ver { display: flex; }
+  #recBar b { flex: 1; min-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  dialog { background: #18212b; color: #e9eef2; border: 1px solid #2e3f51; border-radius: 12px; padding: 20px 22px; max-width: min(560px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog h2 { margin: 0 0 10px; font-size: 18px; }
+  dialog table { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+  dialog td, dialog th { border-bottom: 1px solid #2a3846; padding: 6px; text-align: right; }
+  dialog td:first-child, dialog th:first-child { text-align: left; }
+  #qrCel svg { width: 240px; height: 240px; background: #fff; border-radius: 8px; display: block; margin: 10px auto; }
+  .tabla { max-height: 55vh; overflow: auto; }
   @media (max-width: 900px) { main { grid-template-columns: 1fr; overflow: auto; } body { overflow: auto; height: auto; } }
 </style>
 </head>
 <body>
-<header><h1 id="titulo">Presentador</h1><a href="./">Volver a la biblioteca</a></header>
+<header>
+  <h1 id="titulo">Presentador</h1>
+  <button class="btn osc" id="bCel" type="button">Control desde el celular</button>
+  <button class="btn osc" id="bSub" type="button" aria-pressed="false">Subtítulos</button>
+  <button class="btn osc rojo" id="bGrabar" type="button" aria-pressed="false">Grabar</button>
+  <button class="btn osc" id="bTiempos" type="button">Tiempos</button>
+  <a href="./">Biblioteca</a>
+</header>
 <main>
-  <div class="col">
-    <div><p class="etq">Ahora</p><div class="marco"><img id="actual" alt="Diapositiva actual"></div></div>
-    <div id="webAviso"><span>Se está mostrando una página enlazada.</span><button class="btn osc" id="cerrarWeb" type="button">Volver a la presentación</button></div>
+  <div class="col izq">
+    <div><p class="etq" id="ahoraEtq">Ahora</p><div class="marco" id="ahora"><img id="actual" alt="Lo que se muestra ahora"></div></div>
+    <div id="recBar" role="region" aria-label="Recurso abierto"><b id="recNom"></b><span id="recCtl" class="fila"></span><button class="btn osc" id="recVolver" type="button">Volver a la presentación</button></div>
+    <div class="grupo fila" role="group" aria-label="Herramientas">
+      <button class="btn osc" id="hLaser" type="button" aria-pressed="false">Láser</button>
+      <button class="btn osc" id="hRes" type="button" aria-pressed="false">Resaltar</button>
+      <button class="btn osc" id="hBorrar" type="button">Borrar trazos</button>
+      <span class="etq" style="margin:0">Usa el mouse sobre la diapositiva de arriba.</span>
+    </div>
+    <div class="grupo" id="gRec" hidden><p class="etq">Recursos para saltar</p><div class="fila" id="recursos"></div></div>
+    <div class="grupo" id="gEnc" hidden><p class="etq">Encuestas</p><div class="fila" id="encuestas"></div></div>
   </div>
   <div class="col">
     <div class="reloj"><span id="tiempo">00:00</span>
       <button class="btn osc" id="tPlay" type="button">Iniciar</button><button class="btn osc" id="tReset" type="button">Reiniciar</button>
-      <span class="etq" id="tMeta" style="margin:0"></span></div>
-    <div><p class="etq">Siguiente</p><div class="marco" style="max-width: 62%"><img id="sig" alt="Diapositiva siguiente"></div></div>
+      <span class="etq" id="tMeta" style="margin:0"></span><span id="tSlide"></span></div>
+    <div><p class="etq">Siguiente</p><div class="marco" style="max-width: 58%"><img id="sig" alt="Diapositiva siguiente"></div></div>
     <div class="fila"><p class="etq" style="margin:0;flex:1">Notas (solo las ves tú)</p>
-      <button class="btn osc" id="bEditar" type="button" aria-pressed="false">Editar</button><button class="btn osc" id="aMenos" type="button" aria-label="Letra más pequeña">A−</button><button class="btn osc" id="aMas" type="button" aria-label="Letra más grande">A+</button></div>
+      <button class="btn osc" id="bEditar" type="button" aria-pressed="false">Editar</button>
+      <button class="btn osc" id="aMenos" type="button" aria-label="Letra más pequeña">A−</button><button class="btn osc" id="aMas" type="button" aria-label="Letra más grande">A+</button></div>
     <div id="notas"></div>
     <textarea id="notasEd" hidden aria-label="Editar notas de esta diapositiva" placeholder="Escribe aquí la nota de esta diapositiva. Se guarda sola."></textarea>
   </div>
 </main>
 <footer>
   <button class="btn osc" id="prev" type="button">◀ Anterior</button><span id="cuenta"></span><button class="btn" id="next" type="button">Siguiente ▶</button>
-  <div id="exps" role="group" aria-label="Expositor en cámara"></div>
+  <div id="exps" class="fila" role="group" aria-label="Expositores"></div>
   <span class="sep"></span>
   <button class="btn osc" id="bCam" type="button" aria-pressed="true">Cámaras</button>
   <button class="btn osc" id="bDis" type="button">Cambiar diseño</button>
   <button class="btn" id="abrir" type="button">Abrir ventana para compartir</button>
 </footer>
 <div id="salto"></div>
+
+<dialog id="dCel"><h2>Control desde el celular</h2>
+  <p style="margin:0;color:#b8c6d2;font-size:14px">Escanea con tu celular. Podrás avanzar, cambiar de expositor y leer tus notas. Este código es solo para ti: no lo muestres en pantalla.</p>
+  <div id="qrCel"></div><p id="celEstado" style="text-align:center;font-size:14px;color:#9fb3c4;margin:0 0 12px"></p>
+  <div class="fila" style="justify-content:flex-end"><button class="btn osc" id="celCopiar" type="button">Copiar enlace</button><button class="btn" id="celCerrar" type="button">Cerrar</button></div></dialog>
+<dialog id="dTiempos"><h2>Tiempos por diapositiva</h2><div class="tabla" id="tabla"></div>
+  <div class="fila" style="justify-content:flex-end;margin-top:12px"><button class="btn osc" id="tLimpiar" type="button">Reiniciar tiempos</button><button class="btn" id="tCerrar" type="button">Cerrar</button></div></dialog>
+
+<script src="./vendor/qrcode.js"></script>
+<script src="./vendor/peerjs.min.js"></script>
 <script type="module">
-import { db, canal, urlsDeSlides, hora, $, esc } from "./js/comun.js";
+import { db, canal, urlsDeSlides, normalizar, Pizarra, pctDe, qrSvg, base, uid, hora, $, esc } from "./js/comun.js";
 const id = new URLSearchParams(location.search).get("id");
-const P = id && await db.leer(id);
-if (!P) { document.body.innerHTML = '<p style="padding:30px">No se encontró la presentación en este navegador. <a href="./" style="color:#9fd">Ir a la biblioteca</a></p>'; throw 0; }
+const P0 = id && await db.leer(id);
+if (!P0) { document.body.innerHTML = '<p style="padding:30px">No se encontró la presentación en este navegador. <a href="./" style="color:#9fd">Ir a la biblioteca</a></p>'; throw 0; }
+const P = normalizar(P0);
 document.title = P.nombre + " · Presentador";
 $("#titulo").textContent = P.nombre;
 document.documentElement.style.setProperty("--acento", P.tema.acento);
 const URLS = urlsDeSlides(P), N = URLS.length, E = P.expositores;
-const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: P.camara.diseno, web: null };
+const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: P.camara.diseno, web: null, herr: "ninguna", encuesta: null, peer: null, recurso: null, video: null };
 const ch = canal(id);
-const enviar = () => ch.postMessage({ t: "estado", s: { ...S } });
+const enviar = () => { ch.postMessage({ t: "estado", s: { ...S } }); aMoviles(); };
+const piz = new Pizarra($("#ahora"), "#FFD23F");
 
+// ---------- expositores con indicador de conexión ----------
+let conexion = E.map(() => null);
+const unSoloEspacio = E.length > 1 && P.camara.modo === "uno";
 E.forEach((e, i) => {
   const b = document.createElement("button"); b.type = "button"; b.className = "btn osc"; b.dataset.i = i;
-  b.textContent = (i + 1) + ". " + e.nombre; b.title = "Poner en cámara (tecla " + (i + 1) + " en la pantalla)";
+  b.innerHTML = `<span class="punto" aria-hidden="true"></span>${i + 1}. ${esc(e.nombre)}`;
   b.onclick = () => { S.activo = i; pintar(); enviar(); };
   $("#exps").appendChild(b);
 });
-if (E.length < 2 || P.camara.modo !== "uno") $("#exps").style.display = "none";
+
+// ---------- recursos y encuestas ----------
+P.recursos.forEach((r) => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "btn osc"; b.dataset.r = r.id; b.textContent = r.nombre;
+  b.onclick = () => { S.recurso = S.recurso?.id === r.id ? null : { id: r.id, pag: 0 }; S.web = null; S.video = null; pintar(); enviar(); };
+  $("#recursos").appendChild(b);
+});
+$("#gRec").hidden = !P.recursos.length;
+P.encuestas.forEach((q) => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "btn osc"; b.dataset.q = q.id; b.textContent = q.pregunta;
+  b.onclick = async () => { S.encuesta = S.encuesta === q.id ? null : q.id; pintar(); enviar(); if (S.encuesta) await asegurarPeer(); enviarResultados(); };
+  $("#encuestas").appendChild(b);
+});
+$("#gEnc").hidden = !P.encuestas.length;
+
+const recurso = () => S.recurso && P.recursos.find((x) => x.id === S.recurso.id);
+const recImgURL = new Map();
+const urlPag = (r, k) => { const key = r.id + k; if (!recImgURL.has(key)) recImgURL.set(key, URL.createObjectURL(r.paginas[k])); return recImgURL.get(key); };
+let vprog = { cur: 0, dur: 0, play: false }, ultimaVista = "";
 
 function pintar() {
-  $("#actual").src = URLS[S.slide];
+  const r = recurso();
+  $("#actual").src = r?.paginas?.length ? urlPag(r, S.recurso.pag || 0) : URLS[S.slide];
+  $("#ahoraEtq").textContent = r ? "Ahora: " + r.nombre : S.web ? "Ahora: página enlazada" : "Ahora";
+  const vista = S.slide + "|" + (S.recurso ? S.recurso.id + ":" + (S.recurso.pag || 0) : "");
+  if (vista !== ultimaVista) { ultimaVista = vista; piz.limpiar(); }
   const s = $("#sig");
   if (S.slide + 1 < N) { s.src = URLS[S.slide + 1]; s.style.visibility = "visible"; } else s.style.visibility = "hidden";
   $("#cuenta").textContent = S.slide + 1 + " / " + N;
   const t = (P.notas[S.slide] || "").trim(), n = $("#notas");
   n.textContent = t || "Esta diapositiva no tiene notas. Pulsa «Editar» para agregar una."; n.classList.toggle("vacias", !t);
   const ed = $("#notasEd"); if (editando && document.activeElement !== ed) ed.value = P.notas[S.slide] || "";
-  $("#exps").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.i === S.activo)));
+  $("#exps").querySelectorAll("button").forEach((b) => {
+    const i = +b.dataset.i; b.setAttribute("aria-pressed", String(unSoloEspacio && i === S.activo));
+    b.querySelector(".punto").className = "punto" + (conexion[i] === true ? " ok" : conexion[i] === false ? " mal" : "");
+    b.title = conexion[i] === true ? "Cámara conectada" : conexion[i] === false ? "Cámara sin conexión" : "Abre la ventana para compartir para ver el estado de la cámara";
+  });
   $("#bCam").setAttribute("aria-pressed", String(S.cams));
   $("#bDis").textContent = S.diseno === "lado" ? "Diseño: cámara al costado" : "Diseño: cámara encima";
-  $("#webAviso").classList.toggle("ver", !!S.web);
+  $("#hLaser").setAttribute("aria-pressed", String(S.herr === "laser"));
+  $("#hRes").setAttribute("aria-pressed", String(S.herr === "resaltar"));
+  $("#ahora").classList.toggle("herr", S.herr !== "ninguna");
+  $("#recursos").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S.recurso?.id === b.dataset.r)));
+  $("#encuestas").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S.encuesta === b.dataset.q)));
+  const bar = $("#recBar"), ctl = $("#recCtl");
+  bar.classList.toggle("ver", !!(r || S.web));
+  $("#recNom").textContent = r ? r.nombre : S.web ? "Página: " + S.web : "";
+  ctl.innerHTML = "";
+  if (r?.paginas?.length > 1) {
+    ctl.append(btn("◀ Página", () => pagina(-1)), Object.assign(document.createElement("span"), { textContent: `${(S.recurso.pag || 0) + 1} / ${r.paginas.length}` }), btn("Página ▶", () => pagina(1)));
+  } else if (r && (r.tipo === "video" || r.tipo === "youtube")) {
+    const reproduciendo = !!S.video?.play;
+    ctl.append(btn(reproduciendo ? "Pausar" : "Reproducir", () => video(!reproduciendo)), btn("Desde el inicio", () => video(true, 0)));
+    if (r.tipo === "video") ctl.append(Object.assign(document.createElement("span"), { id: "vTiempo", textContent: hora(vprog.cur) + " / " + hora(vprog.dur) }));
+  }
 }
+const btn = (t, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn osc"; b.textContent = t; b.onclick = fn; return b; };
+let vn = 0;
+const video = (play, t = null) => { S.video = { play, t, n: Date.now() + ++vn }; pintar(); enviar(); };
+function pagina(d) { const r = recurso(); if (r?.paginas?.length) { S.recurso = { ...S.recurso, pag: Math.max(0, Math.min(r.paginas.length - 1, (S.recurso.pag || 0) + d)) }; pintar(); enviar(); } }
 function ir(i) {
   S.slide = Math.max(0, Math.min(N - 1, i));
   const a = P.asignacion[S.slide]; if (a != null && a >= 0 && a < E.length) S.activo = a;
   pintar(); enviar();
 }
+const avanzar = (d) => (recurso()?.paginas?.length > 1 ? pagina(d) : ir(S.slide + d));
+const cerrarOverlay = () => { S.web = null; S.recurso = null; S.video = null; pintar(); enviar(); };
+
 ch.onmessage = ({ data }) => {
-  if (data.t === "estado") { Object.assign(S, data.s); pintar(); }
-  if (data.t === "hola-pantalla") enviar();
+  if (data.t === "estado") { Object.assign(S, data.s); pintar(); aMoviles(); }
+  else if (data.t === "hola-pantalla") { enviar(); enviarResultados(); }
+  else if (data.t === "conexion") { conexion = data.estados; pintar(); }
+  else if (data.t === "laser") piz.laser(data.x, data.y);
+  else if (data.t === "trazo") piz.trazo(data.id, data.x, data.y);
+  else if (data.t === "limpiar") piz.limpiar();
+  else if (data.t === "vprog") { vprog = data; const el = $("#vTiempo"); if (el) el.textContent = hora(data.cur) + " / " + hora(data.dur); }
 };
 ch.postMessage({ t: "hola-presentador" });
 
-$("#prev").onclick = () => ir(S.slide - 1);
-$("#next").onclick = () => ir(S.slide + 1);
+$("#prev").onclick = () => avanzar(-1);
+$("#next").onclick = () => avanzar(1);
 $("#bCam").onclick = () => { S.cams = !S.cams; pintar(); enviar(); };
 $("#bDis").onclick = () => { S.diseno = S.diseno === "lado" ? "superpuesta" : "lado"; pintar(); enviar(); };
-$("#cerrarWeb").onclick = () => { S.web = null; pintar(); enviar(); };
+$("#recVolver").onclick = cerrarOverlay;
 let win = null;
 $("#abrir").onclick = () => {
   if (win && !win.closed) { win.focus(); return; }
   win = open("./pantalla.html?control=1&id=" + id, "escena-" + id, "popup,width=1280,height=760");
 };
 
-// editar notas en vivo
+// ---------- láser y resaltador sobre la vista previa ----------
+const herr = (h) => { S.herr = S.herr === h ? "ninguna" : h; if (S.herr !== "laser") { piz.laser(null); ch.postMessage({ t: "laser", x: null }); } pintar(); enviar(); };
+$("#hLaser").onclick = () => herr("laser");
+$("#hRes").onclick = () => herr("resaltar");
+$("#hBorrar").onclick = () => { piz.limpiar(); ch.postMessage({ t: "limpiar" }); };
+const marco = $("#ahora"); let trazoId = null;
+marco.addEventListener("pointermove", (ev) => {
+  if (S.herr === "laser") { const [x, y] = pctDe(ev, marco); piz.laser(x, y); ch.postMessage({ t: "laser", x, y }); }
+  else if (S.herr === "resaltar" && trazoId) { const [x, y] = pctDe(ev, marco); piz.trazo(trazoId, x, y); ch.postMessage({ t: "trazo", id: trazoId, x, y }); }
+});
+marco.addEventListener("pointerleave", () => { if (S.herr === "laser") { piz.laser(null); ch.postMessage({ t: "laser", x: null }); } trazoId = null; });
+marco.addEventListener("pointerdown", (ev) => { if (S.herr !== "resaltar") return; ev.preventDefault(); trazoId = uid(5); const [x, y] = pctDe(ev, marco); piz.trazo(trazoId, x, y); ch.postMessage({ t: "trazo", id: trazoId, x, y }); });
+addEventListener("pointerup", () => (trazoId = null));
+
+// ---------- notas ----------
 let editando = false, tg;
 $("#bEditar").onclick = () => {
   editando = !editando;
@@ -126,39 +242,152 @@ $("#bEditar").onclick = () => {
   $("#notas").hidden = editando; $("#notasEd").hidden = !editando;
   if (editando) { $("#notasEd").value = P.notas[S.slide] || ""; $("#notasEd").focus(); } else pintar();
 };
-$("#notasEd").oninput = (e) => { P.notas[S.slide] = e.target.value; clearTimeout(tg); tg = setTimeout(() => db.guardar(P), 400); };
-
-// letra de las notas
+$("#notasEd").oninput = (e) => { P.notas[S.slide] = e.target.value; clearTimeout(tg); tg = setTimeout(() => db.guardar(P), 400); aMoviles(); };
 let fs = Number(localStorage.getItem("escena-fs") || 20);
 const aplicaFs = () => { document.documentElement.style.setProperty("--fs", fs + "px"); try { localStorage.setItem("escena-fs", fs); } catch {} };
 $("#aMas").onclick = () => { fs = Math.min(40, fs + 2); aplicaFs(); };
 $("#aMenos").onclick = () => { fs = Math.max(12, fs - 2); aplicaFs(); };
 aplicaFs();
 
-// cronómetro
+// ---------- cronómetro y tiempos por diapositiva (modo ensayo) ----------
 const META = (P.duracion || 15) * 60;
 $("#tMeta").textContent = "Meta: " + (P.duracion || 15) + " min";
-let t0 = null, acum = 0, iv = null;
+let t0 = null, acum = 0, iv = null, ult = null;
+const porSlide = new Array(N).fill(0);
 const seg = () => acum + (t0 ? (Date.now() - t0) / 1000 : 0);
-function tick() { const s = seg(), el = $("#tiempo"); el.textContent = hora(s); el.classList.toggle("aviso", s >= META - 120 && s < META); el.classList.toggle("fin", s >= META); }
+function tick() {
+  const now = Date.now();
+  if (t0 && ult) porSlide[S.slide] += (now - ult) / 1000;
+  ult = t0 ? now : null;
+  const s = seg(), el = $("#tiempo"); el.textContent = hora(s);
+  el.classList.toggle("aviso", s >= META - 120 && s < META); el.classList.toggle("fin", s >= META);
+  const m = Number(P.metas[S.slide]) || 0, ts = $("#tSlide");
+  ts.textContent = "Esta diapositiva: " + hora(porSlide[S.slide]) + (m ? " de " + hora(m) : "");
+  ts.classList.toggle("aviso", !!m && porSlide[S.slide] > m * 0.85 && porSlide[S.slide] <= m); ts.classList.toggle("fin", !!m && porSlide[S.slide] > m);
+}
 $("#tPlay").onclick = () => {
-  if (t0) { acum = seg(); t0 = null; clearInterval(iv); $("#tPlay").textContent = "Continuar"; }
-  else { t0 = Date.now(); iv = setInterval(tick, 250); $("#tPlay").textContent = "Pausar"; }
+  if (t0) { tick(); acum = seg(); t0 = null; ult = null; clearInterval(iv); $("#tPlay").textContent = "Continuar"; }
+  else { t0 = Date.now(); ult = t0; iv = setInterval(tick, 250); $("#tPlay").textContent = "Pausar"; }
 };
-$("#tReset").onclick = () => { acum = 0; t0 = t0 ? Date.now() : null; tick(); };
+$("#tReset").onclick = () => { acum = 0; t0 = t0 ? Date.now() : null; ult = t0; tick(); };
+$("#bTiempos").onclick = () => {
+  let tm = 0, tr = 0;
+  const filas = porSlide.map((r, i) => { const m = Number(P.metas[i]) || 0; tm += m; tr += r; const d = m ? r - m : null;
+    return `<tr><td>${i + 1}</td><td>${m ? hora(m) : "—"}</td><td>${hora(r)}</td><td class="${d > 0 ? "fin" : ""}">${d == null ? "—" : (d > 0 ? "+" : "−") + hora(Math.abs(d))}</td></tr>`; }).join("");
+  $("#tabla").innerHTML = `<table><tr><th>Diapositiva</th><th>Meta</th><th>Real</th><th>Diferencia</th></tr>${filas}<tr><th>Total</th><th>${tm ? hora(tm) : "—"}</th><th>${hora(tr)}</th><th></th></tr></table>`;
+  $("#dTiempos").showModal();
+};
+$("#tCerrar").onclick = () => $("#dTiempos").close();
+$("#tLimpiar").onclick = () => { porSlide.fill(0); $("#dTiempos").close(); tick(); };
 
-// teclado: flechas, número + Enter para saltar
+// ---------- subtítulos en vivo ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, subOn = false;
+if (!SR) { $("#bSub").disabled = true; $("#bSub").title = "Tu navegador no tiene reconocimiento de voz. Usa Chrome o Edge."; }
+$("#bSub").onclick = () => {
+  subOn = !subOn; $("#bSub").setAttribute("aria-pressed", String(subOn));
+  if (subOn) {
+    rec = new SR(); rec.lang = "es-PE"; rec.continuous = true; rec.interimResults = true;
+    rec.onresult = (ev) => { const r = ev.results[ev.results.length - 1]; let txt = r[0].transcript.trim(); if (txt.length > 140) txt = "…" + txt.slice(-140); ch.postMessage({ t: "sub", texto: txt }); };
+    rec.onend = () => { if (subOn) try { rec.start(); } catch {} };
+    rec.onerror = (e) => { if (e.error === "not-allowed") { subOn = false; $("#bSub").setAttribute("aria-pressed", "false"); alert("Permite el micrófono para usar los subtítulos."); } };
+    rec.start();
+  } else { rec?.stop(); ch.postMessage({ t: "sub", texto: "" }); }
+};
+
+// ---------- grabar la presentación ----------
+let grab = null;
+$("#bGrabar").onclick = async () => {
+  if (grab) { grab.rec.stop(); return; }
+  try {
+    const pantalla = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true });
+    let mic = null; try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } }); } catch {}
+    const ac = new AudioContext(), dest = ac.createMediaStreamDestination();
+    [pantalla, mic].forEach((s) => { if (s?.getAudioTracks().length) ac.createMediaStreamSource(s).connect(dest); });
+    const mezcla = new MediaStream([...pantalla.getVideoTracks(), ...dest.stream.getAudioTracks()]);
+    const tipo = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
+    const r = new MediaRecorder(mezcla, { mimeType: tipo, videoBitsPerSecond: 4_000_000 }), trozos = [];
+    r.ondataavailable = (e) => e.data.size && trozos.push(e.data);
+    r.onstop = () => {
+      [pantalla, mic].forEach((s) => s?.getTracks().forEach((x) => x.stop())); ac.close();
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(trozos, { type: "video/webm" }));
+      a.download = P.nombre.replace(/[\\/:*?"<>|]+/g, "") + " - grabación.webm"; a.click();
+      grab = null; $("#bGrabar").setAttribute("aria-pressed", "false"); $("#bGrabar").textContent = "Grabar";
+    };
+    pantalla.getVideoTracks()[0].onended = () => r.state !== "inactive" && r.stop();
+    r.start(1000); grab = { rec: r };
+    $("#bGrabar").setAttribute("aria-pressed", "true"); $("#bGrabar").textContent = "Detener grabación";
+  } catch (e) { console.warn(e); }
+};
+
+// ---------- celular: control remoto y votos (WebRTC con PeerJS) ----------
+let peer = null, peerListo = null; const conns = new Set(), token = uid(12);
+const votos = {}; // { encuestaId: Map(dispositivo -> opción) }
+function asegurarPeer() {
+  if (peerListo) return peerListo;
+  peerListo = new Promise((ok) => {
+    peer = new Peer("escena-" + uid(14), { debug: 0 });
+    peer.on("open", (pid) => { S.peer = pid; enviar(); ok(pid); });
+    peer.on("connection", (c) => {
+      c.on("open", () => { conns.add(c); c.send(estadoMovil(false)); });
+      c.on("data", (d) => recibir(c, d));
+      c.on("close", () => { conns.delete(c); celEstado(); });
+    });
+    peer.on("disconnected", () => { try { peer.reconnect(); } catch {} });
+    peer.on("error", (e) => console.warn("peer", e.type));
+  });
+  return peerListo;
+}
+function estadoMovil(control) {
+  const q = S.encuesta && P.encuestas.find((x) => x.id === S.encuesta);
+  const m = { t: "estado", titulo: P.nombre, encuesta: q ? { id: q.id, pregunta: q.pregunta, opciones: q.opciones } : null };
+  if (control) Object.assign(m, { control: true, slide: S.slide, n: N, nota: P.notas[S.slide] || "", exps: unSoloEspacio ? E.map((e) => e.nombre) : [], activo: S.activo, recurso: recurso()?.nombre || (S.web ? "Página enlazada" : null) });
+  return m;
+}
+function aMoviles() { conns.forEach((c) => { try { c.send(estadoMovil(!!c.esControl)); } catch {} }); }
+function recibir(c, d) {
+  if (!d || typeof d !== "object") return;
+  if (d.t === "hola" && d.k === token) { c.esControl = true; c.send(estadoMovil(true)); celEstado(); }
+  else if (d.t === "cmd" && c.esControl) {
+    if (d.a === "next") avanzar(1); else if (d.a === "prev") avanzar(-1);
+    else if (d.a === "exp" && d.i >= 0 && d.i < E.length) { S.activo = d.i; pintar(); enviar(); }
+    else if (d.a === "volver") cerrarOverlay();
+  } else if (d.t === "voto") {
+    const q = P.encuestas.find((x) => x.id === d.enc);
+    if (!q || !(d.op >= 0 && d.op < q.opciones.length)) return;
+    (votos[d.enc] ||= new Map()).set(String(d.dev).slice(0, 40), d.op);
+    c.send({ t: "votado", enc: d.enc }); enviarResultados();
+  }
+}
+function enviarResultados() {
+  const r = {};
+  P.encuestas.forEach((q) => { const c = new Array(q.opciones.length).fill(0); votos[q.id]?.forEach((op) => c[op]++); r[q.id] = c; });
+  ch.postMessage({ t: "resultados", r });
+  $("#encuestas").querySelectorAll("button").forEach((b) => { const q = P.encuestas.find((x) => x.id === b.dataset.q), n = votos[q.id]?.size || 0; b.textContent = q.pregunta + (n ? ` (${n} votos)` : ""); });
+}
+const enlaceCel = () => base() + "movil.html#c=" + S.peer + "&k=" + token;
+function celEstado() { const n = [...conns].filter((c) => c.esControl).length; $("#celEstado").textContent = n ? "Celular conectado." : "Esperando que escanees el código…"; }
+$("#bCel").onclick = async () => {
+  $("#qrCel").textContent = "Preparando…"; $("#dCel").showModal();
+  await asegurarPeer(); $("#qrCel").innerHTML = qrSvg(enlaceCel()); celEstado();
+};
+$("#celCerrar").onclick = () => $("#dCel").close();
+$("#celCopiar").onclick = async () => { await navigator.clipboard.writeText(enlaceCel()); $("#celEstado").textContent = "Enlace copiado."; };
+
+// ---------- teclado ----------
 let buf = "", bt;
 addEventListener("keydown", (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
-  if (e.target.closest && e.target.closest("textarea, input")) return;
+  if (e.target.closest && e.target.closest("textarea, input, dialog")) return;
   const k = e.key;
   if (/^[0-9]$/.test(k)) { buf += k; $("#salto").style.display = "block"; $("#salto").textContent = "Ir a la diapositiva " + buf + " (Enter)"; clearTimeout(bt); bt = setTimeout(() => { buf = ""; $("#salto").style.display = "none"; }, 2500); return; }
-  if (k === "Enter" && buf) { e.preventDefault(); ir(Number(buf) - 1); buf = ""; $("#salto").style.display = "none"; return; }
-  if (["ArrowRight", "PageDown", " "].includes(k)) { e.preventDefault(); ir(S.slide + 1); }
-  else if (["ArrowLeft", "PageUp"].includes(k)) { e.preventDefault(); ir(S.slide - 1); }
+  if (k === "Enter" && buf) { e.preventDefault(); S.web = null; S.recurso = null; S.video = null; ir(Number(buf) - 1); buf = ""; $("#salto").style.display = "none"; return; }
+  if (["ArrowRight", "PageDown", " "].includes(k)) { e.preventDefault(); avanzar(1); }
+  else if (["ArrowLeft", "PageUp"].includes(k)) { e.preventDefault(); avanzar(-1); }
   else if (k.toLowerCase() === "x" && E.length > 1) { S.activo = (S.activo + 1) % E.length; pintar(); enviar(); }
-  else if (k === "Escape" && S.web) { S.web = null; pintar(); enviar(); }
+  else if (k.toLowerCase() === "p") herr("laser");
+  else if (k.toLowerCase() === "h") herr("resaltar");
+  else if (k === "Escape") { if (S.web || S.recurso) cerrarOverlay(); else if (S.herr !== "ninguna") herr(S.herr); }
 });
 URLS.forEach((u) => { const i = new Image(); i.src = u; });
 tick(); pintar();

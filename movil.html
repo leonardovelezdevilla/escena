@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#10161d">
+<title>Escena</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; min-height: 100%; background: #10161d; color: #e9eef2; font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif; }
+  body { padding: max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; min-height: 100dvh; }
+  h1 { font-size: 15px; font-weight: 600; margin: 0; color: #9fb3c4; }
+  .estado { font-size: 14px; color: #9fb3c4; }
+  button { font: 600 17px "Segoe UI", system-ui, Arial; border: 0; border-radius: 14px; color: #fff; background: #223040; padding: 16px; touch-action: manipulation; user-select: none; }
+  button:active { filter: brightness(1.2); }
+  button[aria-pressed="true"] { background: #0E6E78; }
+  .grandes { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; }
+  .grandes button { min-height: 110px; font-size: 20px; }
+  #sig { background: #0E6E78; }
+  #cuenta { text-align: center; font: 600 28px "Segoe UI", system-ui; font-variant-numeric: tabular-nums; }
+  #rec { background: #2a2412; color: #f3d39b; border-radius: 12px; padding: 10px 12px; font-size: 14px; display: none; gap: 10px; align-items: center; }
+  #rec.ver { display: flex; } #rec span { flex: 1; } #rec button { padding: 10px 12px; font-size: 14px; background: #4a3d1a; }
+  #exps { display: flex; gap: 8px; flex-wrap: wrap; } #exps button { padding: 10px 14px; font-size: 15px; }
+  #nota { background: #18212b; border-radius: 12px; padding: 14px 16px; font-size: 18px; line-height: 1.5; white-space: pre-wrap; flex: 1; }
+  #nota:empty::before { content: "Sin notas en esta diapositiva."; color: #6f8293; font-style: italic; }
+  .voto h2 { font-size: 22px; line-height: 1.3; margin: 6px 0 4px; }
+  .voto button { width: 100%; text-align: left; margin-top: 10px; background: #1d2834; border: 1px solid #2e3f51; }
+  .voto button.elegida { background: #0E6E78; border-color: transparent; }
+  .gracias { color: #8fe0b0; font-size: 15px; margin-top: 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1 id="titulo">Escena</h1>
+<p class="estado" id="estado">Conectando…</p>
+
+<section id="vControl" hidden>
+  <div id="cuenta"></div>
+  <div id="rec"><span id="recTxt"></span><button id="volver" type="button">Volver</button></div>
+  <div class="grandes"><button id="ant" type="button">◀ Anterior</button><button id="sig" type="button">Siguiente ▶</button></div>
+  <div id="exps" role="group" aria-label="Expositor en cámara"></div>
+  <div id="nota"></div>
+</section>
+
+<section id="vVoto" class="voto" hidden>
+  <h2 id="pregunta"></h2>
+  <div id="opciones"></div>
+  <p class="gracias" id="gracias" hidden>Gracias, tu voto se registró. Puedes cambiarlo mientras la encuesta siga abierta.</p>
+</section>
+
+<script src="./vendor/peerjs.min.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const h = new URLSearchParams(location.hash.slice(1));
+const host = h.get("c") || h.get("v"), token = h.get("k"), modoControl = !!h.get("c");
+let dev = ""; try { dev = localStorage.getItem("escena-dev") || ""; if (!dev) { dev = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem("escena-dev", dev); } } catch { dev = Math.random().toString(36).slice(2); }
+let conn = null, ultimo = null;
+const elegidas = {};
+
+function conectar() {
+  if (!host) { $("#estado").textContent = "Este enlace no es válido. Escanea de nuevo el código."; return; }
+  const peer = new Peer({ debug: 0 });
+  peer.on("open", () => {
+    conn = peer.connect(host, { reliable: true });
+    conn.on("open", () => { $("#estado").textContent = modoControl ? "Conectado. Controlas la presentación." : "Conectado."; if (modoControl) conn.send({ t: "hola", k: token }); });
+    conn.on("data", recibir);
+    conn.on("close", () => { $("#estado").textContent = "Se perdió la conexión. Reintentando…"; setTimeout(conectar, 2000); });
+  });
+  peer.on("error", (e) => { $("#estado").textContent = e.type === "peer-unavailable" ? "La presentación no está abierta. Pide que abran la vista del presentador." : "No se pudo conectar. Revisa tu internet."; });
+}
+function recibir(d) {
+  if (!d || typeof d !== "object") return;
+  if (d.t === "votado") { $("#gracias").hidden = false; return; }
+  if (d.t !== "estado") return;
+  ultimo = d; $("#titulo").textContent = d.titulo || "Escena";
+  if (modoControl && d.control) pintarControl(d);
+  if (!modoControl) pintarVoto(d);
+}
+function pintarControl(d) {
+  $("#vControl").hidden = false;
+  $("#cuenta").textContent = (d.slide + 1) + " / " + d.n;
+  $("#nota").textContent = d.nota || "";
+  $("#rec").classList.toggle("ver", !!d.recurso); $("#recTxt").textContent = d.recurso ? "Mostrando: " + d.recurso : "";
+  const E = $("#exps"); E.innerHTML = "";
+  (d.exps || []).forEach((n, i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = n; b.setAttribute("aria-pressed", String(i === d.activo)); b.onclick = () => conn.send({ t: "cmd", a: "exp", i }); E.appendChild(b); });
+}
+function pintarVoto(d) {
+  const q = d.encuesta, V = $("#vVoto");
+  if (!q) { V.hidden = true; $("#estado").textContent = "Conectado. Espera a que se abra la encuesta."; return; }
+  V.hidden = false; $("#estado").textContent = "Elige una opción.";
+  $("#pregunta").textContent = q.pregunta;
+  const O = $("#opciones"); O.innerHTML = "";
+  q.opciones.forEach((o, i) => {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = o;
+    b.className = elegidas[q.id] === i ? "elegida" : "";
+    b.onclick = () => { elegidas[q.id] = i; conn.send({ t: "voto", enc: q.id, op: i, dev }); pintarVoto(ultimo); };
+    O.appendChild(b);
+  });
+  $("#gracias").hidden = elegidas[q.id] == null;
+}
+$("#ant").onclick = () => conn?.send({ t: "cmd", a: "prev" });
+$("#sig").onclick = () => conn?.send({ t: "cmd", a: "next" });
+$("#volver").onclick = () => conn?.send({ t: "cmd", a: "volver" });
+conectar();
+</script>
+</body>
+</html>

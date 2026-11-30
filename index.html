@@ -65,6 +65,14 @@
   .aviso { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--tinta); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 50; }
   .aviso.ver { opacity: 1; }
   .guardado { font-size: 13px; color: var(--gris); }
+  .fila-rec { display: flex; gap: 8px; flex-wrap: wrap; }
+  .lista-rec { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+  .rec { display: grid; grid-template-columns: 96px minmax(0,1fr) auto; gap: 12px; align-items: center; border: 1px solid var(--linea); border-radius: 10px; padding: 8px; }
+  .rec .mini2 { width: 96px; aspect-ratio: 16/9; border-radius: 6px; background: var(--panel) center/cover no-repeat; display: flex; align-items: center; justify-content: center; font-size: 12px; color: var(--gris); }
+  .rec small { color: var(--gris); display: block; margin-top: 3px; }
+  .enc { border: 1px solid var(--linea); border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+  .enc textarea { min-height: 90px; }
+  .tmeta { width: 110px; }
   @media (max-width: 860px) { .intro, .editor { grid-template-columns: 1fr; } .lateral { position: static; } .sl { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -158,6 +166,29 @@
         <div class="progreso" id="prog"><div></div></div>
         <div class="slides" id="slides"></div>
       </div>
+
+      <div class="caja" style="margin-top:18px">
+        <h2>Recursos para saltar</h2>
+        <p class="ayuda" style="margin:0 0 12px">Material extra que abres en vivo con un botón desde la vista del presentador: tu Word o Excel exportado a PDF, imágenes, un video o una página. Al terminar vuelves a la diapositiva donde estabas.</p>
+        <div class="fila-rec">
+          <label class="btn sec" style="margin:0;color:var(--tinta)">Agregar PDF<input type="file" id="rPdf" accept="application/pdf,.pdf" class="sr"></label>
+          <label class="btn sec" style="margin:0;color:var(--tinta)">Agregar imágenes<input type="file" id="rImg" accept="image/*" multiple class="sr"></label>
+          <label class="btn sec" style="margin:0;color:var(--tinta)">Agregar video<input type="file" id="rVid" accept="video/mp4,video/webm,video/*" class="sr"></label>
+        </div>
+        <div class="dos" style="grid-template-columns:1fr auto;margin-top:10px;align-items:end">
+          <div><label for="rUrl">Enlace de YouTube o de una página web</label><input type="text" id="rUrl" placeholder="https://www.youtube.com/watch?v=…"></div>
+          <button class="btn sec" id="rUrlAdd" type="button">Agregar enlace</button>
+        </div>
+        <div class="progreso" id="rProg"><div></div></div>
+        <div id="recursos" class="lista-rec"></div>
+      </div>
+
+      <div class="caja" style="margin-top:18px">
+        <h2>Encuestas</h2>
+        <p class="ayuda" style="margin:0 0 12px">El público vota desde su celular escaneando un código QR. Los resultados se ven en vivo en la pantalla compartida.</p>
+        <div id="encs"></div>
+        <button class="btn sec" id="eAdd" type="button">Agregar encuesta</button>
+      </div>
       <div style="margin-top:22px;display:flex;gap:10px;flex-wrap:wrap">
         <button class="btn sec" id="bExport" type="button">Exportar (.zip)</button>
         <button class="btn sec" id="bDup" type="button">Duplicar</button>
@@ -170,7 +201,7 @@
 
 <script src="./vendor/jszip.min.js"></script>
 <script type="module">
-import { db, uid, nuevaPresentacion, nuevoExpositor, enlaceCamara, geometria, $, esc } from "./js/comun.js";
+import { db, uid, nuevaPresentacion, nuevoExpositor, enlaceCamara, geometria, normalizar, hora, $, esc } from "./js/comun.js";
 import * as pdfjs from "./vendor/pdf.min.mjs";
 pdfjs.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.min.mjs";
 
@@ -182,7 +213,7 @@ const libera = () => { urls.forEach(URL.revokeObjectURL); urls = []; };
 async function ruta() {
   const m = location.hash.match(/^#\/p\/(\w+)/);
   libera();
-  if (m && (P = await db.leer(m[1]))) { $("#vBiblio").hidden = true; $("#vEditor").hidden = false; editor(); }
+  if (m && (P = await db.leer(m[1]))) { normalizar(P); $("#vBiblio").hidden = true; $("#vEditor").hidden = false; editor(); }
   else { P = null; $("#vEditor").hidden = true; $("#vBiblio").hidden = false; biblioteca(); }
   scrollTo(0, 0);
 }
@@ -230,7 +261,7 @@ function editor() {
   enlazar("#cEsq", () => P.camara.esquina, (v) => (P.camara.esquina = v));
   enlazar("#cFondo", () => P.tema.fondo, (v) => (P.tema.fondo = v));
   enlazar("#cAcento", () => P.tema.acento, (v) => (P.tema.acento = v));
-  expositores(); slides(); previa();
+  expositores(); slides(); previa(); recursos(); encuestas();
 }
 
 function previa() {
@@ -256,8 +287,12 @@ function expositores() {
         <div><label for="er${i}">Rol o subtítulo</label><input type="text" id="er${i}" value="${esc(e.rol)}"></div></div>
       <div style="margin-top:8px"><label for="ef${i}">Cámara</label>
         <select id="ef${i}"><option value="local">Esta computadora (cámara directa)</option><option value="remota">Otro dispositivo (enlace de VDO.Ninja)</option></select></div>
+      <div style="margin-top:8px"><label for="eb${i}">Fondo de la cámara</label>
+        <select id="eb${i}"><option value="normal">Normal</option><option value="desenfocado">Desenfocado</option></select></div>
       <div class="fila"></div>`;
-    const f = d.querySelector("select"); f.value = e.fuente;
+    const f = d.querySelector(`#ef${i}`); f.value = e.fuente;
+    const fb = d.querySelector(`#eb${i}`); fb.value = e.fondo || "normal";
+    fb.onchange = () => { e.fondo = fb.value; guardar(); if (e.fuente === "remota") aviso("Vuelve a enviar el enlace de cámara a " + e.nombre + ": cambió con el fondo."); };
     d.querySelector(`#en${i}`).oninput = (ev) => { e.nombre = ev.target.value; guardar(); previa(); slidesSelects(); };
     d.querySelector(`#er${i}`).oninput = (ev) => { e.rol = ev.target.value; guardar(); };
     f.onchange = () => { e.fuente = f.value; guardar(); expositores(); };
@@ -299,7 +334,11 @@ function slides() {
     const ln = (P.links[i] || []).map((k) => `<div class="enl">Enlace: ${esc(k.url)}</div>`).join("");
     d.innerHTML = `<div><img src="${urls[i]}" alt="Diapositiva ${i + 1}" loading="lazy"><p class="n">Diapositiva ${i + 1}</p>${ln}</div>
       <div><label for="nt${i}">Notas del orador</label><textarea id="nt${i}" placeholder="Lo que quieres decir en esta diapositiva"></textarea>
-      ${multi ? `<div class="dos"><div><label for="as${i}">Al llegar aquí, poner en cámara a</label><select id="as${i}"></select></div></div>` : ""}</div>`;
+      <div class="dos" style="grid-template-columns:${multi ? "1fr " : ""}auto">
+        ${multi ? `<div><label for="as${i}">Al llegar aquí, poner en cámara a</label><select id="as${i}"></select></div>` : ""}
+        <div><label for="tm${i}">Tiempo meta (seg)</label><input type="number" min="0" step="5" class="tmeta" id="tm${i}" placeholder="—"></div></div></div>`;
+    const tm = d.querySelector(`#tm${i}`); tm.value = P.metas[i] || "";
+    tm.oninput = () => { P.metas[i] = Math.max(0, Number(tm.value) || 0); guardar(); };
     const ta = d.querySelector("textarea"); ta.value = P.notas[i] || "";
     ta.oninput = () => { P.notas[i] = ta.value; guardar(); };
     const se = d.querySelector("select");
@@ -310,26 +349,31 @@ function slides() {
 }
 
 // ---------- PDF → imágenes + enlaces ----------
+async function leerPdf(f, bar) {
+  const pdf = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise;
+  const out = [], links = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const pg = await pdf.getPage(n), v0 = pg.getViewport({ scale: 1 });
+    const vp = pg.getViewport({ scale: 1920 / Math.max(v0.width, v0.height * 16 / 9) });
+    const cv = document.createElement("canvas"); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
+    const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height);
+    await pg.render({ canvasContext: cx, viewport: vp }).promise;
+    out.push(await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.9)));
+    const an = await pg.getAnnotations();
+    links.push(an.filter((a) => a.subtype === "Link" && a.url).map((a) => {
+      const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect);
+      return { url: a.url, x: (Math.min(x1, x2) / vp.width) * 100, y: (Math.min(y1, y2) / vp.height) * 100, w: (Math.abs(x2 - x1) / vp.width) * 100, h: (Math.abs(y2 - y1) / vp.height) * 100 };
+    }));
+    if (bar) bar.style.width = (n / pdf.numPages) * 100 + "%";
+    pg.cleanup();
+  }
+  return { out, links };
+}
 $("#fPdf").onchange = async (ev) => {
   const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
   const pr = $("#prog"), bar = pr.firstElementChild; pr.classList.add("ver"); bar.style.width = "0";
   try {
-    const pdf = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise;
-    const out = [], links = [];
-    for (let n = 1; n <= pdf.numPages; n++) {
-      const pg = await pdf.getPage(n), v0 = pg.getViewport({ scale: 1 });
-      const vp = pg.getViewport({ scale: 1920 / v0.width });
-      const cv = document.createElement("canvas"); cv.width = Math.round(vp.width); cv.height = Math.round(vp.height);
-      await pg.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
-      out.push(await new Promise((ok) => cv.toBlob(ok, "image/jpeg", 0.9)));
-      const an = await pg.getAnnotations();
-      links.push(an.filter((a) => a.subtype === "Link" && a.url).map((a) => {
-        const [x1, y1, x2, y2] = vp.convertToViewportRectangle(a.rect);
-        return { url: a.url, x: (Math.min(x1, x2) / vp.width) * 100, y: (Math.min(y1, y2) / vp.height) * 100, w: (Math.abs(x2 - x1) / vp.width) * 100, h: (Math.abs(y2 - y1) / vp.height) * 100 };
-      }));
-      bar.style.width = (n / pdf.numPages) * 100 + "%";
-      pg.cleanup();
-    }
+    const { out, links } = await leerPdf(f, bar);
     P.slides = out; P.links = links;
     P.notas.length = Math.max(P.notas.length, out.length);
     if (P.nombre === "Presentación sin título") { P.nombre = f.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " "); $("#pNombre").value = P.nombre; $("#eTitulo").textContent = P.nombre; }
@@ -379,11 +423,75 @@ async function notasPptx(file) {
   return res;
 }
 
+// ---------- recursos para saltar ----------
+const urlsRec = [];
+function recursos() {
+  urlsRec.forEach(URL.revokeObjectURL); urlsRec.length = 0;
+  const C = $("#recursos"); C.innerHTML = "";
+  const nombres = { pdf: "Documento PDF", imagen: "Imágenes", video: "Video", youtube: "YouTube", web: "Página web" };
+  P.recursos.forEach((r, i) => {
+    const d = document.createElement("div"); d.className = "rec";
+    let mini = "";
+    if (r.paginas?.length) { const u = URL.createObjectURL(r.paginas[0]); urlsRec.push(u); mini = `<div class="mini2" style="background-image:url(${u})"></div>`; }
+    else mini = `<div class="mini2">${nombres[r.tipo]}</div>`;
+    const det = r.paginas?.length ? `${nombres[r.tipo]} · ${r.paginas.length} página${r.paginas.length === 1 ? "" : "s"}` : r.tipo === "video" ? `Video · ${(r.blob.size / 1048576).toFixed(1)} MB` : esc(r.url);
+    d.innerHTML = `${mini}<div><label for="rn${i}" class="sr">Nombre del recurso</label><input type="text" id="rn${i}" value="${esc(r.nombre)}"><small>${det}</small></div>`;
+    d.querySelector("input").oninput = (ev) => { r.nombre = ev.target.value || "Recurso"; guardar(); };
+    const q = boton("Quitar", "peligro", () => { P.recursos.splice(i, 1); guardar(); recursos(); });
+    d.appendChild(q); C.appendChild(d);
+  });
+}
+const nombreArchivo = (f) => f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
+$("#rPdf").onchange = async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  const pr = $("#rProg"), bar = pr.firstElementChild; pr.classList.add("ver"); bar.style.width = "0";
+  try { const { out } = await leerPdf(f, bar); P.recursos.push({ id: uid(8), tipo: "pdf", nombre: nombreArchivo(f), paginas: out }); await db.guardar(P); recursos(); aviso("Documento agregado."); }
+  catch (e) { console.error(e); aviso("No se pudo leer ese PDF."); }
+  setTimeout(() => pr.classList.remove("ver"), 600);
+};
+$("#rImg").onchange = async (ev) => {
+  const fs = [...ev.target.files]; ev.target.value = ""; if (!fs.length) return;
+  P.recursos.push({ id: uid(8), tipo: "imagen", nombre: fs.length === 1 ? nombreArchivo(fs[0]) : "Imágenes", paginas: fs });
+  await db.guardar(P); recursos(); aviso(fs.length === 1 ? "Imagen agregada." : fs.length + " imágenes agregadas como un solo recurso.");
+};
+$("#rVid").onchange = async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  if (f.size > 500 * 1048576) return aviso("El video pesa más de 500 MB. Usa uno más liviano o súbelo a YouTube.");
+  P.recursos.push({ id: uid(8), tipo: "video", nombre: nombreArchivo(f), blob: f });
+  try { await db.guardar(P); recursos(); aviso("Video agregado."); } catch (e) { P.recursos.pop(); aviso("No hay espacio suficiente en el navegador para ese video."); }
+};
+$("#rUrlAdd").onclick = async () => {
+  let u = $("#rUrl").value.trim(); if (!u) return;
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u;
+  try { new URL(u); } catch { return aviso("Ese enlace no es válido."); }
+  const yt = /youtu\.?be/.test(u);
+  P.recursos.push({ id: uid(8), tipo: yt ? "youtube" : "web", nombre: yt ? "Video de YouTube" : new URL(u).hostname.replace(/^www\./, ""), url: u });
+  $("#rUrl").value = ""; await db.guardar(P); recursos();
+};
+
+// ---------- encuestas ----------
+function encuestas() {
+  const C = $("#encs"); C.innerHTML = "";
+  P.encuestas.forEach((q, i) => {
+    const d = document.createElement("div"); d.className = "enc";
+    d.innerHTML = `<div class="campo"><label for="ep${i}">Pregunta</label><input type="text" id="ep${i}" value="${esc(q.pregunta)}"></div>
+      <div class="campo"><label for="eo${i}">Opciones (una por línea)</label><textarea id="eo${i}"></textarea></div>`;
+    d.querySelector("textarea").value = q.opciones.join("\n");
+    d.querySelector("input").oninput = (ev) => { q.pregunta = ev.target.value; guardar(); };
+    d.querySelector("textarea").oninput = (ev) => { q.opciones = ev.target.value.split("\n").map((x) => x.trim()).filter(Boolean).slice(0, 8); guardar(); };
+    d.appendChild(boton("Quitar encuesta", "peligro", () => { P.encuestas.splice(i, 1); guardar(); encuestas(); }));
+    C.appendChild(d);
+  });
+}
+$("#eAdd").onclick = () => { P.encuestas.push({ id: uid(8), pregunta: "¿Qué opinas?", opciones: ["Opción A", "Opción B", "Opción C"] }); guardar(); encuestas(); };
+
 // ---------- exportar / importar / duplicar / borrar ----------
 $("#bExport").onclick = async () => {
-  const z = new JSZip(), { slides: sl, ...datos } = P;
-  z.file("escena.json", JSON.stringify({ formato: "escena", version: 1, ...datos, nSlides: sl.length }, null, 1));
+  const z = new JSZip(), { slides: sl, recursos: rs, ...datos } = P;
+  const recMeta = rs.map((r) => { const { paginas, blob, ...m } = r; return { ...m, nPag: paginas?.length || 0, tipoArchivo: paginas?.[0]?.type || blob?.type || "" }; });
+  z.file("escena.json", JSON.stringify({ formato: "escena", version: 2, ...datos, recursos: recMeta, nSlides: sl.length }, null, 1));
   sl.forEach((b, i) => z.file(`slides/${String(i + 1).padStart(3, "0")}.jpg`, b));
+  rs.forEach((r) => { r.paginas?.forEach((b, i) => z.file(`recursos/${r.id}/${String(i + 1).padStart(3, "0")}`, b)); if (r.blob) z.file(`recursos/${r.id}/video`, r.blob); });
   const blob = await z.generateAsync({ type: "blob" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = P.nombre.replace(/[\\/:*?"<>|]+/g, "") + ".zip"; a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 3000);
@@ -396,11 +504,17 @@ $("#fImport").onchange = async (ev) => {
     const sl = [];
     for (let i = 1; i <= d.nSlides; i++) sl.push(new Blob([await z.file(`slides/${String(i).padStart(3, "0")}.jpg`).async("uint8array")], { type: "image/jpeg" }));
     const { formato, version, nSlides, ...p } = d; p.slides = sl;
+    for (const r of p.recursos || []) {
+      if (r.nPag) { r.paginas = []; for (let i = 1; i <= r.nPag; i++) r.paginas.push(new Blob([await z.file(`recursos/${r.id}/${String(i).padStart(3, "0")}`).async("uint8array")], { type: r.tipoArchivo || "image/jpeg" })); }
+      if (r.tipo === "video") r.blob = new Blob([await z.file(`recursos/${r.id}/video`).async("uint8array")], { type: r.tipoArchivo || "video/mp4" });
+      delete r.nPag; delete r.tipoArchivo;
+    }
+    normalizar(p);
     if (await db.leer(p.id)) p.id = uid(10);
     await db.guardar(p); aviso("Presentación importada."); location.hash = "#/p/" + p.id;
   } catch (e) { console.error(e); aviso("Ese archivo no es una presentación exportada de Escena."); }
 };
-$("#bDup").onclick = async () => { const c = { ...structuredClone({ ...P, slides: [] }), slides: P.slides.slice(), id: uid(10), nombre: P.nombre + " (copia)" }; await db.guardar(c); location.hash = "#/p/" + c.id; };
+$("#bDup").onclick = async () => { const c = structuredClone(P); c.id = uid(10); c.nombre = P.nombre + " (copia)"; await db.guardar(c); location.hash = "#/p/" + c.id; };
 $("#bBorrar").onclick = async () => { if (!confirm(`¿Eliminar «${P.nombre}» de este navegador? No se puede deshacer.`)) return; await db.borrar(P.id); location.hash = ""; };
 $("#bVolver").onclick = () => (location.hash = "");
 $("#bPresentar").onclick = () => presentar(P);

@@ -36,6 +36,7 @@ export function nuevaPresentacion(nombre) {
     creado: Date.now(), actualizado: Date.now(),
     slides: [], links: [], notas: [], asignacion: [],
     expositores: [{ id: uid(6), nombre: "Expositor 1", rol: "Expositor", fuente: "local", push: "esc" + uid(8) }],
+    encuestas: [], metas: [], recursos: [],
     camara: { modo: "uno", forma: "circulo", diseno: "lado", esquina: "abajo-derecha", tam: "m", visible: true },
     tema: { fondo: "#0B2545", acento: "#13A89E" },
   };
@@ -46,7 +47,8 @@ export function nuevoExpositor(n) {
 
 // ---------- Enlaces de VDO.Ninja ----------
 export const enlaceCamara = (e) =>
-  `https://vdo.ninja/?push=${e.push}&webcam&autostart&label=${encodeURIComponent(e.nombre)}`;
+  `https://vdo.ninja/?push=${e.push}&webcam&autostart&label=${encodeURIComponent(e.nombre)}` +
+  (e.fondo === "desenfocado" ? "&backgroundblur=6" : "");
 export const enlaceVista = (e) =>
   `https://vdo.ninja/?view=${e.push}&solo&cleanoutput&noaudio&cover&transparent&nocursor`;
 
@@ -104,3 +106,50 @@ export function hora(seg) {
   const s = Math.max(0, Math.floor(seg)), m = Math.floor(s / 60);
   return String(m).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
 }
+
+// ---------- Presentaciones antiguas: completa campos nuevos ----------
+export function normalizar(p) {
+  p.encuestas ||= []; p.metas ||= []; p.recursos ||= []; p.links ||= []; p.notas ||= []; p.asignacion ||= [];
+  p.expositores.forEach((e) => { e.fondo ||= "normal"; });
+  return p;
+}
+
+// ---------- Pizarra: láser y resaltador sobre la diapositiva ----------
+// Coordenadas en % de la diapositiva para que funcione en cualquier tamaño.
+export class Pizarra {
+  constructor(cont, color) {
+    this.cont = cont; this.color = color || "#FFD23F"; this.trazos = new Map();
+    this.cv = document.createElement("canvas");
+    Object.assign(this.cv.style, { position: "absolute", inset: "0", width: "100%", height: "100%", pointerEvents: "none", zIndex: 2 });
+    this.punto = document.createElement("div");
+    Object.assign(this.punto.style, { position: "absolute", width: "1.6%", aspectRatio: "1", borderRadius: "50%", background: "#ff2d2d",
+      boxShadow: "0 0 0 .25vmin rgba(255,255,255,.85), 0 0 18px 6px rgba(255,45,45,.55)", transform: "translate(-50%,-50%)",
+      pointerEvents: "none", zIndex: 4, display: "none" });
+    cont.append(this.cv, this.punto);
+    new ResizeObserver(() => this.dibujar()).observe(cont);
+  }
+  laser(x, y) {
+    if (x == null) { this.punto.style.display = "none"; return; }
+    Object.assign(this.punto.style, { display: "block", left: x + "%", top: y + "%" });
+  }
+  trazo(id, x, y) { if (!this.trazos.has(id)) this.trazos.set(id, []); this.trazos.get(id).push([x, y]); this.dibujar(); }
+  limpiar() { this.trazos.clear(); this.dibujar(); }
+  dibujar() {
+    const r = this.cont.getBoundingClientRect(), d = devicePixelRatio || 1;
+    this.cv.width = Math.max(1, r.width * d); this.cv.height = Math.max(1, r.height * d);
+    const x = this.cv.getContext("2d"); x.scale(d, d);
+    x.lineCap = "round"; x.lineJoin = "round"; x.strokeStyle = this.color; x.globalAlpha = 0.45; x.lineWidth = Math.max(6, r.width * 0.014);
+    for (const pts of this.trazos.values()) {
+      x.beginPath(); pts.forEach(([a, b], i) => (i ? x.lineTo : x.moveTo).call(x, (a / 100) * r.width, (b / 100) * r.height)); x.stroke();
+    }
+  }
+}
+// Convierte un evento de puntero en % del elemento
+export const pctDe = (ev, el) => { const r = el.getBoundingClientRect(); return [((ev.clientX - r.left) / r.width) * 100, ((ev.clientY - r.top) / r.height) * 100]; };
+
+// ---------- QR (usa vendor/qrcode.js cargado como script clásico) ----------
+export function qrSvg(texto) {
+  const q = qrcode(0, "M"); q.addData(texto); q.make();
+  return q.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+}
+export const base = () => location.href.replace(/[^/]*([?#].*)?$/, "");
