@@ -14,6 +14,8 @@
   header.top { border-bottom: 1px solid var(--linea); }
   header.top .wrap { display: flex; align-items: center; gap: 14px; height: 62px; }
   .marca { font-weight: 700; font-size: 20px; letter-spacing: -.01em; color: var(--tinta); text-decoration: none; display: flex; align-items: center; gap: 10px; }
+  .migas { font-size: 14px; color: var(--gris); text-decoration: none; padding: 6px 10px; border-radius: 8px; margin-left: 6px; }
+  .migas:hover { background: var(--panel); color: var(--tinta); }
   .marca i { width: 22px; height: 22px; border-radius: 50%; border: 5px solid var(--pet); display: inline-block; }
   header.top .sp { flex: 1; }
   /* biblioteca */
@@ -85,7 +87,8 @@
 </head>
 <body>
 <header class="top"><div class="wrap">
-  <a class="marca" href="./"><i aria-hidden="true"></i>Escena</a><span class="sp"></span>
+  <a class="marca" href="./" title="Ir a mis presentaciones"><i aria-hidden="true"></i>Escena</a>
+  <a class="migas" id="migas" href="./" hidden>← Mis presentaciones</a><span class="sp"></span>
   <button class="btn sec" id="bInstalar" type="button" hidden>Instalar app</button>
   <a href="./guia.html">Guía de uso</a>
 </div></header>
@@ -145,7 +148,7 @@
     <div>
       <div class="cabeza">
         <h1 id="eTitulo"></h1><span class="guardado" id="guardado"></span>
-        <button class="btn sec" id="bVolver" type="button">Biblioteca</button>
+        <button class="btn sec" id="bVolver" type="button">← Mis presentaciones</button>
         <button class="btn sec" id="bProbar" type="button">Ver pantalla</button>
         <button class="btn" id="bPresentar" type="button">Presentar</button>
       </div>
@@ -236,6 +239,7 @@ const libera = () => { urls.forEach(URL.revokeObjectURL); urls = []; };
 async function ruta() {
   const m = location.hash.match(/^#\/p\/(\w+)/);
   libera();
+  $("#migas").hidden = !m;
   if (m && (P = await db.leer(m[1]))) { normalizar(P); $("#vBiblio").hidden = true; $("#vEditor").hidden = false; editor(); }
   else { P = null; $("#vEditor").hidden = true; $("#vBiblio").hidden = false; biblioteca(); }
   scrollTo(0, 0);
