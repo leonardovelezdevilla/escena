@@ -19,6 +19,10 @@
   .marco { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 16/9; }
   .marco img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; }
   .marco.herr { cursor: crosshair; }
+  #ahoraMedia { position: absolute; inset: 0; z-index: 3; display: none; background: #000; }
+  #ahoraMedia.ver { display: block; }
+  #ahoraMedia video, #ahoraMedia iframe { width: 100%; height: 100%; border: 0; display: block; object-fit: contain; background: #000; pointer-events: none; }
+  #ahoraMedia iframe { background: #fff; }
   .etq { font-size: 12px; color: #8ea2b4; margin: 0 0 4px; }
   #notas { flex: 1; overflow: auto; background: #18212b; border-radius: 8px; padding: 16px 18px; line-height: 1.55; white-space: pre-wrap; font-size: var(--fs, 20px); min-height: 110px; }
   #notas.vacias { color: #6f8293; font-style: italic; }
@@ -90,7 +94,9 @@
 </header>
 <main>
   <div class="col izq">
-    <div><p class="etq" id="ahoraEtq">Ahora</p><div class="marco" id="ahora"><img id="actual" alt="Lo que se muestra ahora"></div></div>
+    <div><div class="fila" style="margin-bottom:4px"><p class="etq" id="ahoraEtq" style="margin:0;flex:1">Ahora</p>
+      <button class="btn osc" id="bAlternar" type="button" hidden aria-pressed="false">Ver mi diapositiva</button></div>
+      <div class="marco" id="ahora"><img id="actual" alt="Lo que se muestra ahora"><div id="ahoraMedia"></div></div></div>
     <div id="recBar" role="region" aria-label="Recurso abierto"><b id="recNom"></b><span id="recCtl" class="fila"></span><button class="btn osc" id="recVolver" type="button">Volver a la presentación</button></div>
     <div class="grupo" role="group" aria-label="Pizarra">
       <p class="etq">Pizarra: elige una herramienta y usa el mouse sobre la diapositiva de arriba</p>
@@ -210,6 +216,40 @@ const recImgURL = new Map();
 const urlPag = (r, k) => { const key = r.id + k; if (!recImgURL.has(key)) recImgURL.set(key, URL.createObjectURL(r.paginas[k])); return recImgURL.get(key); };
 let vprog = { cur: 0, dur: 0, play: false }, ultimaVista = "";
 
+// ---------- vista previa de lo que ve el público (video, YouTube, página o pestaña en vivo) ----------
+let verMiDiapo = false, mediaClave = "", ytPrev = null;
+const ytEmbedPrev = (u) => { const m = u.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/); return m ? `https://www.youtube.com/embed/${m[1]}?enablejsapi=1&mute=1&controls=0&rel=0&modestbranding=1` : u; };
+const vidURL = new Map();
+function pintarMedia() {
+  const M = $("#ahoraMedia"), r = recurso();
+  const fuente = S.captura && capStream ? "captura" : r && ["video", "youtube", "web"].includes(r.tipo) ? r.id : S.web ? "web:" + S.web : "";
+  $("#bAlternar").hidden = !fuente;
+  $("#bAlternar").textContent = verMiDiapo ? "Ver lo que ve el público" : "Ver mi diapositiva";
+  $("#bAlternar").setAttribute("aria-pressed", String(verMiDiapo));
+  if (!fuente) { verMiDiapo = false; M.classList.remove("ver"); if (mediaClave) { M.innerHTML = ""; mediaClave = ""; ytPrev = null; } return; }
+  if (fuente !== mediaClave) {
+    mediaClave = fuente; ytPrev = null;
+    if (fuente === "captura") { M.innerHTML = "<video muted playsinline autoplay></video>"; M.firstChild.srcObject = capStream; }
+    else if (fuente.startsWith("web:")) M.innerHTML = `<iframe title="Vista previa"></iframe>`, (M.firstChild.src = S.web);
+    else if (r.tipo === "video") { if (!vidURL.has(r.id)) vidURL.set(r.id, URL.createObjectURL(r.blob)); M.innerHTML = "<video muted playsinline preload=\"auto\"></video>"; M.firstChild.src = vidURL.get(r.id); }
+    else if (r.tipo === "youtube") { M.innerHTML = `<iframe title="Vista previa de YouTube" allow="autoplay"></iframe>`; M.firstChild.src = ytEmbedPrev(r.url); ytPrev = M.firstChild; }
+    else { M.innerHTML = `<iframe title="Vista previa"></iframe>`; M.firstChild.src = r.url; }
+  }
+  M.classList.toggle("ver", !verMiDiapo);
+}
+function sincronizarPrevia(cur, play) {
+  const v = $("#ahoraMedia video"); if (!v || mediaClave === "captura") return;
+  if (Math.abs(v.currentTime - cur) > 0.5) v.currentTime = cur;
+  if (play && v.paused) v.play().catch(() => {}); else if (!play && !v.paused) v.pause();
+}
+function comandoYouTubePrevia() {
+  if (!ytPrev || !S.video) return;
+  const cmd = (func, args = []) => ytPrev.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args }), "*");
+  if (S.video.t != null) cmd("seekTo", [S.video.t, true]);
+  cmd(S.video.play ? "playVideo" : "pauseVideo");
+}
+$("#bAlternar").onclick = () => { verMiDiapo = !verMiDiapo; pintarMedia(); };
+
 function pintar() {
   const r = recurso();
   $("#actual").src = r?.paginas?.length ? urlPag(r, S.recurso.pag || 0) : URLS[S.slide];
@@ -240,6 +280,7 @@ function pintar() {
   $("#ahora").classList.toggle("herr", S.herr !== "ninguna");
   $("#recursos").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S.recurso?.id === b.dataset.r)));
   $("#encuestas").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(S.encuesta === b.dataset.q)));
+  pintarMedia();
   const bar = $("#recBar"), ctl = $("#recCtl");
   bar.classList.toggle("ver", !!(r || S.web));
   $("#recNom").textContent = r ? r.nombre : S.web ? "Página: " + S.web : "";
@@ -254,7 +295,7 @@ function pintar() {
 }
 const btn = (t, fn) => { const b = document.createElement("button"); b.type = "button"; b.className = "btn osc"; b.textContent = t; b.onclick = fn; return b; };
 let vn = 0;
-const video = (play, t = null) => { S.video = { play, t, n: Date.now() + ++vn }; pintar(); enviar(); };
+const video = (play, t = null) => { S.video = { play, t, n: Date.now() + ++vn }; pintar(); enviar(); comandoYouTubePrevia(); };
 function pagina(d) { const r = recurso(); if (r?.paginas?.length) { S.recurso = { ...S.recurso, pag: Math.max(0, Math.min(r.paginas.length - 1, (S.recurso.pag || 0) + d)) }; pintar(); enviar(); } }
 function ir(i) {
   S.slide = Math.max(0, Math.min(N - 1, i));
@@ -271,7 +312,7 @@ ch.onmessage = ({ data }) => {
   else if (data.t === "latido") { latido = Date.now(); }
   else if (data.t === "laser") piz.laser(data.x, data.y);
   else if (data.t === "dibujo") piz.op(data.o);
-  else if (data.t === "vprog") { vprog = data; const el = $("#vTiempo"); if (el) el.textContent = hora(data.cur) + " / " + hora(data.dur); }
+  else if (data.t === "vprog") { vprog = data; const el = $("#vTiempo"); if (el) el.textContent = hora(data.cur) + " / " + hora(data.dur); sincronizarPrevia(data.cur, data.play); }
 };
 ch.postMessage({ t: "hola-presentador" });
 if (sinCam) ["#bCam", "#bDis", "#exps"].forEach((q) => ($(q).hidden = true));
@@ -340,6 +381,7 @@ function pintarCaptura() {
   $("#capPrev").classList.toggle("publico", S.captura);
   $("#capPriv").textContent = S.captura ? "El público ve esto" : "Solo tú ves esto";
   $("#capEstado").textContent = capStream ? (S.captura ? "En pantalla" : "Lista, oculta al público") : "";
+  pintarMedia();
 }
 $("#capElegir").onclick = elegirCaptura;
 $("#capTerminar").onclick = terminarCaptura;
