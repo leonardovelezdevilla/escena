@@ -19,6 +19,9 @@
   .marco { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 16/9; }
   .marco img { width: 100%; height: 100%; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; }
   .marco.herr { cursor: crosshair; }
+  #subPrev { position: absolute; left: 50%; bottom: 4%; transform: translateX(-50%); max-width: 80%; z-index: 7; background: rgba(8,12,18,.82); color: #fff;
+    font-size: clamp(11px, 1.6vw, 18px); line-height: 1.35; padding: 3px 10px; border-radius: 6px; text-align: center; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #subPrev.ver { opacity: 1; }
   #ahoraMedia { position: absolute; inset: 0; z-index: 3; display: none; background: #000; }
   #ahoraMedia.ver { display: block; }
   #ahoraMedia video, #ahoraMedia iframe { width: 100%; height: 100%; border: 0; display: block; object-fit: contain; background: #000; pointer-events: none; }
@@ -96,7 +99,7 @@
   <div class="col izq">
     <div><div class="fila" style="margin-bottom:4px"><p class="etq" id="ahoraEtq" style="margin:0;flex:1">Ahora</p>
       <button class="btn osc" id="bAlternar" type="button" hidden aria-pressed="false">Ver mi diapositiva</button></div>
-      <div class="marco" id="ahora"><img id="actual" alt="Lo que se muestra ahora"><div id="ahoraMedia"></div></div></div>
+      <div class="marco" id="ahora"><img id="actual" alt="Lo que se muestra ahora"><div id="ahoraMedia"></div><div id="subPrev" aria-live="polite"></div></div></div>
     <div id="recBar" role="region" aria-label="Recurso abierto"><b id="recNom"></b><span id="recCtl" class="fila"></span><button class="btn osc" id="recVolver" type="button">Volver a la presentación</button></div>
     <div class="grupo" role="group" aria-label="Pizarra">
       <p class="etq">Pizarra: elige una herramienta y usa el mouse sobre la diapositiva de arriba</p>
@@ -446,12 +449,14 @@ $("#bSub").onclick = () => {
   subOn = !subOn; $("#bSub").setAttribute("aria-pressed", String(subOn));
   if (subOn) {
     rec = new SR(); rec.lang = "es-PE"; rec.continuous = true; rec.interimResults = true;
-    rec.onresult = (ev) => { const r = ev.results[ev.results.length - 1]; let txt = r[0].transcript.trim(); if (txt.length > 140) txt = "…" + txt.slice(-140); ch.postMessage({ t: "sub", texto: txt }); };
+    rec.onresult = (ev) => { const r = ev.results[ev.results.length - 1]; let txt = r[0].transcript.trim(); if (txt.length > 140) txt = "…" + txt.slice(-140); ch.postMessage({ t: "sub", texto: txt }); verSub(txt); };
     rec.onend = () => { if (subOn) try { rec.start(); } catch {} };
     rec.onerror = (e) => { if (e.error === "not-allowed") { subOn = false; $("#bSub").setAttribute("aria-pressed", "false"); alert("Permite el micrófono para usar los subtítulos."); } };
     rec.start();
-  } else { rec?.stop(); ch.postMessage({ t: "sub", texto: "" }); }
+  } else { rec?.stop(); ch.postMessage({ t: "sub", texto: "" }); verSub(""); }
 };
+
+function verSub(txt) { const s = $("#subPrev"); s.textContent = txt; s.classList.toggle("ver", !!txt); clearTimeout(s.t); s.t = setTimeout(() => s.classList.remove("ver"), 4000); }
 
 // ---------- grabar la presentación ----------
 let grab = null;
