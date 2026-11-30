@@ -1,5 +1,5 @@
 // Escena · primero la red (siempre la versión más nueva); sin internet, la última copia guardada.
-const CACHE = "escena-v18";
+const CACHE = "escena-v19";
 const BASE = [
   "./", "presentador", "pantalla", "movil", "guia", "manifest.webmanifest",
   "css/app.css", "js/comun.js", "js/desenfoque.js",

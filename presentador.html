@@ -80,6 +80,13 @@
   .vlista .ok .ic { background: #3ccf7a; } .vlista .mal .ic { background: #ef6b5b; } .vlista .info .ic { background: #7fa6c4; }
   .vlista .btn { min-height: 30px; padding: 6px 10px; font-size: 13px; }
   .nivel { width: 90px; height: 8px; background: #2a3846; border-radius: 4px; overflow: hidden; } .nivel div { height: 100%; width: 0; background: #3ccf7a; transition: width .1s; }
+  .plat { margin-top: 14px; background: #151d26; border-radius: 8px; padding: 12px 14px; }
+  .plat label { font-size: 13px; color: #9fb3c4; display: block; margin-bottom: 6px; }
+  .plat select { width: 100%; background: #1d2834; color: #e9eef2; border: 1px solid #2e3f51; border-radius: 8px; padding: 8px 10px; font: 15px "Segoe UI", system-ui; }
+  .plat ol { margin: 10px 0 0; padding-left: 20px; line-height: 1.6; font-size: 14px; color: #c5d2dd; }
+  .plat ol b { color: #fff; }
+  .plat li.ojo { color: #f3d39b; list-style: "⚠ "; margin-bottom: 6px; }
+  .btn.recomendado { outline: 2px solid #E9A23B; outline-offset: 2px; }
   .vtips { margin-top: 12px; font-size: 14px; color: #c5d2dd; } .vtips summary { cursor: pointer; color: #9fd; } .vtips ol { margin: 8px 0 0; padding-left: 20px; line-height: 1.6; }
   .capPrev { position: relative; margin-top: 8px; border-radius: 8px; overflow: hidden; background: #000; aspect-ratio: 16/9; max-width: 520px; }
   .capPrev video { width: 100%; height: 100%; object-fit: contain; display: block; }
@@ -103,6 +110,7 @@
   <button class="btn osc rojo" id="bGrabar" type="button" aria-pressed="false">Grabar</button>
   <button class="btn osc" id="bTiempos" type="button">Tiempos</button>
   <button class="btn osc" id="bVerif" type="button">Verificar</button>
+  <button class="btn osc" id="bComo" type="button">¿Cómo compartir?</button>
   <a href="./" title="Volver a la lista de presentaciones y al editor">← Mis presentaciones</a>
 </header>
 <main>
@@ -192,10 +200,17 @@
 <dialog id="dVerif" aria-labelledby="vTit"><h2 id="vTit">Antes de empezar</h2>
   <p id="vEstado" class="vestado"></p>
   <ul id="vLista" class="vlista"></ul>
-  <details class="vtips"><summary>Cómo compartir en Teams</summary>
-    <ol><li>En Teams pulsa <b>Compartir</b> y elige <b>Ventana</b>.</li><li>Elige la ventana <b>«Escena · Pantalla»</b>, no la pantalla completa, para que nadie vea tus notas.</li>
-    <li>Si vas a pasar videos con sonido, activa <b>Incluir el audio de la computadora</b>.</li><li>No minimices la ventana compartida; puedes dejarla detrás de esta.</li>
-    <li>Si usas cámara en Escena, apaga la de Teams para no aparecer dos veces.</li></ol></details>
+  <div class="plat">
+    <label for="plat">¿Dónde vas a presentar?</label>
+    <select id="plat">
+      <option value="teams">Microsoft Teams (aplicación de escritorio)</option>
+      <option value="meet">Google Meet</option>
+      <option value="zoom">Zoom (aplicación de escritorio)</option>
+      <option value="web">Teams o Zoom en el navegador</option>
+      <option value="sala">Presencial, con proyector o segunda pantalla</option>
+    </select>
+    <ol id="platPasos"></ol>
+  </div>
   <div class="fila" style="justify-content:flex-end;margin-top:14px"><button class="btn osc" id="vCerrar" type="button">Cerrar</button><button class="btn" id="vEmpezar" type="button">Empezar y arrancar el cronómetro</button></div></dialog>
 <dialog id="dTiempos"><h2>Tiempos por diapositiva</h2><div class="tabla" id="tabla"></div>
   <div class="fila" style="justify-content:flex-end;margin-top:12px"><button class="btn osc" id="tLimpiar" type="button">Reiniciar tiempos</button><button class="btn" id="tCerrar" type="button">Cerrar</button></div></dialog>
@@ -636,6 +651,54 @@ function revisarPantalla() {
   A.innerHTML = msg; A.hidden = !msg;
 }
 setInterval(revisarPantalla, 1500);
+
+// ---------- guía para compartir según la plataforma ----------
+const PLAT = {
+  teams: { modo: "ventana", pasos: [
+    "Pulsa <b>«Abrir ventana para compartir»</b> (abajo a la derecha).",
+    "En Teams: <b>Compartir</b> → elige la ventana <b>«Escena · Pantalla»</b>. No elijas «Pantalla» completa: verían tus notas.",
+    "Si vas a pasar videos con sonido, activa <b>«Incluir audio de la computadora»</b>.",
+    "Vuelve a esta vista. La ventana compartida puede quedar detrás, pero <b>nunca la minimices</b>.",
+    "Para el navegador en vivo, elige <b>«Pestaña de Chrome»</b>."] },
+  meet: { modo: "pestana", pasos: [
+    "Usa Escena en <b>Chrome normal</b> (no la app instalada) y en el mismo perfil donde abriste Meet.",
+    "Pulsa <b>«Abrir como pestaña»</b> (abajo a la derecha).",
+    "En Meet: <b>Presentar ahora → Una pestaña</b> → elige <b>«Escena · Pantalla»</b> y activa <b>«Compartir también el audio de la pestaña»</b>.",
+    "Vuelve a esta pestaña y presenta normal: la pestaña compartida se sigue enviando aunque no la mires.",
+    "No compartas como «Ventana»: si queda tapada, Meet muestra la imagen congelada.",
+    "Para el navegador en vivo, elige <b>«Pestaña de Chrome»</b>."] },
+  zoom: { modo: "ventana", pasos: [
+    "Pulsa <b>«Abrir ventana para compartir»</b>.",
+    "En Zoom: <b>Compartir pantalla → Básico</b> → elige la ventana <b>«Escena · Pantalla»</b>.",
+    "Si vas a pasar videos: marca <b>«Compartir sonido»</b> y <b>«Optimizar para videoclip»</b> antes de compartir.",
+    "Vuelve a esta vista. La ventana compartida puede quedar detrás, pero <b>nunca la minimices</b>.",
+    "Para el navegador en vivo, elige <b>«Pestaña de Chrome»</b>."] },
+  web: { modo: "pestana", pasos: [
+    "Usa Escena en el mismo navegador y perfil donde abriste la reunión.",
+    "Pulsa <b>«Abrir como pestaña»</b>.",
+    "Al compartir en la reunión, elige <b>«Pestaña de Chrome»</b> (o «Pestaña de Edge») → <b>«Escena · Pantalla»</b>, y activa compartir el audio de la pestaña.",
+    "Vuelve a esta pestaña y presenta normal.",
+    "Para el navegador en vivo, elige <b>«Pestaña de Chrome»</b>."] },
+  sala: { modo: "ventana", pasos: [
+    "Conecta el proyector y en Windows pulsa <b>Win + P → Extender</b>.",
+    "Pulsa <b>«Abrir ventana para compartir»</b> y arrástrala a la pantalla del proyector.",
+    "Haz clic dentro de esa ventana y pulsa <b>F</b> para pantalla completa.",
+    "Deja esta vista en tu laptop: solo tú ves tus notas y controles."] },
+};
+let plat = localStorage.getItem("escena-plat") || "teams";
+function pintarPlat() {
+  $("#plat").value = plat;
+  const enApp = matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches;
+  const aviso = enApp && PLAT[plat].modo === "pestana"
+    ? `<li class="ojo"><b>Estás en la app instalada.</b> Para esta plataforma ábrela en Chrome: menú <b>⋮</b> de esta ventana → <b>«Abrir en Chrome»</b> (o entra a escena.velezdevilla.com en Chrome). Desde la app, la pantalla no aparece como «pestaña» y puede congelarse.</li>` : "";
+  $("#platPasos").innerHTML = aviso + PLAT[plat].pasos.map((p) => `<li>${p}</li>`).join("");
+  const pest = PLAT[plat].modo === "pestana";
+  $("#abrirTab").classList.toggle("recomendado", pest); $("#abrir").classList.toggle("recomendado", !pest);
+  $("#abrirTab").className = "btn " + (pest ? "recomendado" : "osc"); $("#abrir").className = "btn " + (pest ? "osc" : "recomendado");
+}
+$("#plat").onchange = () => { plat = $("#plat").value; try { localStorage.setItem("escena-plat", plat); } catch {} pintarPlat(); };
+$("#bComo").onclick = () => abrirVerif();
+pintarPlat();
 
 // ---------- lista de verificación antes de empezar ----------
 let latido = 0, micOk = false, micStream = null, ivVerif = null;
