@@ -96,6 +96,7 @@
     <div class="grupo" id="gEnc" hidden><p class="etq">Encuestas</p><div class="fila" id="encuestas"></div></div>
     <div class="grupo"><p class="etq">Público</p>
       <div class="fila"><button class="btn osc" id="bQrPub" type="button" aria-pressed="false">Mostrar QR del público</button>
+        <button class="btn osc" id="bLinkPub" type="button" title="Pégalo en el chat de Teams, Meet o Zoom">Copiar enlace para el chat</button>
         <button class="btn osc" id="bOcultarPreg" type="button" hidden>Quitar pregunta de la pantalla</button>
         <span id="reacs" class="etq" style="margin:0"></span></div>
       <div id="preguntas" class="lista-preg"></div></div>
@@ -256,6 +257,14 @@ $("#bDis").onclick = () => { S.diseno = S.diseno === "lado" ? "superpuesta" : "l
 $("#recVolver").onclick = cerrarOverlay;
 $("#bPosReset").onclick = async () => { S.camPos = null; P.camara.pos = null; pintar(); enviar(); const p = await db.leer(id); if (p) { p.camara.pos = null; await db.guardar(p); } };
 $("#bQrPub").onclick = async () => { S.qrPublico = !S.qrPublico; pintar(); enviar(); if (S.qrPublico) await asegurarPeer(); };
+$("#bLinkPub").onclick = async () => {
+  const b = $("#bLinkPub"); b.textContent = "Preparando…";
+  await asegurarPeer();
+  const url = base() + "movil.html#v=" + S.peer;
+  const txt = "Escribe tus preguntas o reacciona durante la presentación: " + url;
+  try { await navigator.clipboard.writeText(txt); b.textContent = "Enlace copiado: pégalo en el chat"; } catch { prompt("Copia este texto y pégalo en el chat:", txt); b.textContent = "Copiar enlace para el chat"; }
+  setTimeout(() => (b.textContent = "Copiar enlace para el chat"), 4000);
+};
 $("#bOcultarPreg").onclick = () => { S.pregunta = null; pintar(); enviar(); };
 let win = null;
 $("#abrir").onclick = () => {
