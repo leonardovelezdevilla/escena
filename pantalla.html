@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escena · Pantalla</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #070d16; overflow: hidden; font-family: "Segoe UI", system-ui, Arial, sans-serif; }
+  #stage { position: absolute; overflow: hidden; container-type: inline-size; background: var(--fondo, #0B2545); }
+  #box { position: absolute; background: #fff; transition: all .35s ease; }
+  .lado #box { box-shadow: 0 .6cqw 2.4cqw rgba(0,0,0,.35); }
+  #slide { width: 100%; height: 100%; display: block; user-select: none; -webkit-user-drag: none; }
+  #top { position: absolute; left: 2%; top: 2.6%; width: 80%; color: rgba(255,255,255,.78); font-size: 1.2cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .3s; }
+  .superpuesta #top { opacity: 0; }
+  .cam { position: absolute; overflow: hidden; z-index: 3; background: rgba(0,0,0,.35);
+         transition: left .35s ease, top .35s ease, width .35s ease, height .35s ease, opacity .3s ease;
+         box-shadow: 0 0 0 .32cqw var(--acento), 0 .5cqw 1.8cqw rgba(0,0,0,.35); }
+  .cam.circulo { border-radius: 50%; }
+  .cam.redondeado { border-radius: 1.2cqw; }
+  .cam.rectangulo { border-radius: 0; }
+  .cam iframe, .cam video { position: absolute; border: 0; pointer-events: none; }
+  .cam iframe { inset: -12%; width: 124%; height: 124%; }
+  .cam video { inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .cam.oculta, .nom.oculta { opacity: 0; pointer-events: none; }
+  .apagadas .cam, .apagadas .nom { opacity: 0 !important; }
+  .nom { position: absolute; z-index: 3; text-align: center; color: #fff; font-size: 1.05cqw; line-height: 1.3; transition: opacity .3s, top .35s, left .35s;
+         text-shadow: 0 1px 3px rgba(0,0,0,.5); }
+  .nom span { display: block; color: var(--acento); font-size: .9cqw; filter: brightness(1.35); }
+  .superpuesta .nom { font-size: .9cqw; }
+  .superpuesta .nom b { display: inline-block; background: rgba(10,16,24,.72); border-radius: 999px; padding: .2cqw .8cqw; font-weight: 600; white-space: nowrap; }
+  .superpuesta .nom span { display: inline; filter: none; color: rgba(255,255,255,.75); }
+  .superpuesta .nom span::before { content: " · "; }
+  .lado .nom b { font-weight: 400; }
+  .link { position: absolute; background: transparent; border: 0; padding: 0; cursor: pointer; border-radius: .4cqw; }
+  .link:hover, .link:focus-visible { outline: .25cqw solid var(--acento); outline-offset: .2cqw; }
+  #web { position: absolute; inset: 0; background: #fff; display: none; z-index: 5; }
+  #web.abierta { display: block; }
+  #web iframe { width: 100%; height: 100%; border: 0; }
+  #webBar { position: absolute; top: 1.2%; right: 1.2%; display: flex; gap: .5cqw; }
+  #webBar button { font: 600 clamp(11px, 1vw, 15px) "Segoe UI", system-ui; background: var(--fondo); color: #fff; border: 0; border-radius: 999px; padding: .5em 1em; cursor: pointer; }
+  #vacio[hidden] { display: none; }
+  #vacio { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 18px; text-align: center; padding: 20px; }
+  #bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 6px; align-items: center; padding: 6px 8px;
+         background: rgba(10,18,30,.92); border-radius: 12px; color: #fff; font-size: 14px; opacity: 0; transition: opacity .3s; z-index: 10; }
+  #bar.ver { opacity: 1; }
+  .control #bar { display: none; }
+  #bar button { font: 600 14px "Segoe UI", system-ui; color: #fff; background: rgba(255,255,255,.12); border: 0; border-radius: 8px; padding: 8px 12px; cursor: pointer; min-height: 36px; white-space: nowrap; }
+  #bar button:hover, #bar button:focus-visible { background: var(--acento); outline: none; }
+  #cuenta { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="stage" class="lado">
+  <div id="top"></div>
+  <div id="box">
+    <img id="slide" alt="Diapositiva">
+    <div id="links"></div>
+    <div id="web"><iframe title="Página enlazada" allow="autoplay; fullscreen; clipboard-write"></iframe>
+      <div id="webBar"><button id="webNueva" type="button">Abrir en pestaña nueva</button><button id="webCerrar" type="button">Volver a la presentación</button></div></div>
+  </div>
+  <div id="cams"></div>
+</div>
+<div id="vacio" hidden></div>
+<div id="bar" role="toolbar" aria-label="Controles">
+  <button id="bPrev" type="button" aria-label="Anterior">◀</button><span id="cuenta"></span><button id="bNext" type="button" aria-label="Siguiente">▶</button>
+  <button id="bExp" type="button">Expositor (X)</button>
+  <button id="bCam" type="button">Cámaras (C)</button>
+  <button id="bDis" type="button">Diseño (L)</button>
+  <button id="bFull" type="button">Pantalla completa (F)</button>
+</div>
+<script type="module">
+import { db, canal, geometria, enlaceVista, urlsDeSlides, $, esc } from "./js/comun.js";
+
+const qs = new URLSearchParams(location.search), id = qs.get("id");
+if (qs.get("control") === "1") document.body.classList.add("control");
+const stage = $("#stage");
+const P = id && await db.leer(id);
+if (!P || !P.slides.length) {
+  $("#vacio").hidden = false; stage.hidden = true;
+  $("#vacio").textContent = "No se encontró la presentación en este navegador. Ábrela desde la biblioteca de Escena.";
+  throw new Error("sin presentación");
+}
+document.title = P.nombre + " · Pantalla";
+stage.style.setProperty("--fondo", P.tema.fondo);
+stage.style.setProperty("--acento", P.tema.acento);
+$("#top").innerHTML = esc(P.texto || "");
+const URLS = urlsDeSlides(P), N = URLS.length, E = P.expositores;
+URLS.forEach((u) => { const i = new Image(); i.src = u; });
+
+// estado compartido con el presentador
+const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: P.camara.diseno, web: null };
+const ch = canal(id);
+
+// ---- cámaras ----
+let localStream = null;
+const camEls = E.map((e, i) => {
+  const d = document.createElement("div");
+  d.className = "cam " + P.camara.forma;
+  if (e.fuente === "local") {
+    const v = document.createElement("video"); v.autoplay = true; v.muted = true; v.playsInline = true; d.appendChild(v);
+    navigator.mediaDevices?.getUserMedia({ video: { width: 1280, height: 720 }, audio: false })
+      .then((s) => { localStream = s; v.srcObject = s; })
+      .catch(() => { d.title = "No se pudo abrir la cámara de este equipo"; });
+  } else {
+    const f = document.createElement("iframe"); f.title = "Cámara de " + e.nombre; f.allow = "autoplay; fullscreen"; f.src = enlaceVista(e); d.appendChild(f);
+  }
+  const n = document.createElement("div"); n.className = "nom";
+  n.innerHTML = "<b>" + esc(e.nombre) + (e.rol ? `<span>${esc(e.rol)}</span>` : "") + "</b>";
+  $("#cams").append(d, n);
+  return { d, n };
+});
+
+function fit() {
+  const W = innerWidth, H = innerHeight, r = 16 / 9;
+  let w = W, h = W / r; if (h > H) { h = H; w = H * r; }
+  Object.assign(stage.style, { width: w + "px", height: h + "px", left: (W - w) / 2 + "px", top: (H - h) / 2 + "px" });
+}
+const pct = (el, r) => Object.assign(el.style, { left: r.x + "%", top: r.y + "%", width: r.w + "%", height: r.h + "%" });
+
+function pintar() {
+  stage.className = S.diseno;
+  stage.classList.toggle("apagadas", !S.cams);
+  const g = geometria({ ...P.camara, diseno: S.diseno }, E.length, S.activo);
+  pct($("#box"), g.slide);
+  camEls.forEach(({ d, n }, i) => {
+    const c = g.cams[i]; pct(d, c);
+    Object.assign(n.style, { left: c.label.x + "%", top: c.label.y + "%", width: c.label.w + "%" });
+    d.classList.toggle("oculta", !c.visible); n.classList.toggle("oculta", !c.visible);
+  });
+  $("#slide").src = URLS[S.slide];
+  $("#cuenta").textContent = S.slide + 1 + " / " + N;
+  const L = $("#links"); L.innerHTML = "";
+  (P.links[S.slide] || []).forEach((k) => {
+    const b = document.createElement("button"); b.className = "link"; b.type = "button";
+    b.setAttribute("aria-label", "Abrir " + k.url);
+    Object.assign(b.style, { left: k.x + "%", top: k.y + "%", width: k.w + "%", height: k.h + "%" });
+    b.onclick = () => { S.web = k.url; pintar(); enviar(); };
+    L.appendChild(b);
+  });
+  const w = $("#web"), f = w.querySelector("iframe");
+  if (S.web) { if (f.dataset.url !== S.web) { f.src = S.web; f.dataset.url = S.web; } w.classList.add("abierta"); }
+  else { w.classList.remove("abierta"); }
+}
+const enviar = () => ch.postMessage({ t: "estado", s: { ...S } });
+function ir(i) {
+  S.slide = Math.max(0, Math.min(N - 1, i));
+  const a = P.asignacion[S.slide];
+  if (a != null && a >= 0 && a < E.length) S.activo = a;
+  pintar(); enviar();
+}
+ch.onmessage = ({ data }) => {
+  if (data.t === "estado") { Object.assign(S, data.s); pintar(); }
+  if (data.t === "hola-presentador") enviar();
+};
+ch.postMessage({ t: "hola-pantalla" });
+
+const acciones = {
+  next: () => ir(S.slide + 1), prev: () => ir(S.slide - 1),
+  exp: () => { S.activo = (S.activo + 1) % E.length; pintar(); enviar(); },
+  cam: () => { S.cams = !S.cams; pintar(); enviar(); },
+  dis: () => { S.diseno = S.diseno === "lado" ? "superpuesta" : "lado"; pintar(); enviar(); },
+  full: () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
+};
+$("#bPrev").onclick = acciones.prev; $("#bNext").onclick = acciones.next; $("#bExp").onclick = acciones.exp;
+$("#bCam").onclick = acciones.cam; $("#bDis").onclick = acciones.dis; $("#bFull").onclick = acciones.full;
+$("#webCerrar").onclick = () => { S.web = null; pintar(); enviar(); };
+$("#webNueva").onclick = () => { if (S.web) open(S.web, "_blank", "noopener"); };
+addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const k = e.key.toLowerCase();
+  if (["arrowright", "pagedown", " ", "enter"].includes(k)) { e.preventDefault(); acciones.next(); }
+  else if (["arrowleft", "pageup", "backspace"].includes(k)) { e.preventDefault(); acciones.prev(); }
+  else if (k === "home") ir(0); else if (k === "end") ir(N - 1);
+  else if (k === "x") acciones.exp(); else if (k === "c") acciones.cam(); else if (k === "l") acciones.dis(); else if (k === "f") acciones.full();
+  else if (k === "escape" && S.web) { S.web = null; pintar(); enviar(); }
+  else if (/^[1-9]$/.test(k) && Number(k) <= E.length) { S.activo = Number(k) - 1; pintar(); enviar(); }
+});
+let t; addEventListener("mousemove", () => { $("#bar").classList.add("ver"); clearTimeout(t); t = setTimeout(() => $("#bar").classList.remove("ver"), 2200); });
+addEventListener("resize", fit);
+addEventListener("pagehide", () => localStream?.getTracks().forEach((x) => x.stop()));
+fit(); pintar();
+</script>
+</body>
+</html>

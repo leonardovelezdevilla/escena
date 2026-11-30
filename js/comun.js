@@ -1,0 +1,106 @@
+// Escena · funciones compartidas (base de datos local, cámaras, geometría)
+export const VERSION = "1.0";
+
+// ---------- Base de datos local (IndexedDB) ----------
+const DB_NAME = "escena", STORE = "presentaciones";
+function abrir() {
+  return new Promise((ok, mal) => {
+    const r = indexedDB.open(DB_NAME, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "id" });
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => mal(r.error);
+  });
+}
+async function tx(modo, fn) {
+  const db = await abrir();
+  return new Promise((ok, mal) => {
+    const t = db.transaction(STORE, modo), s = t.objectStore(STORE);
+    const r = fn(s);
+    t.oncomplete = () => ok(r && "result" in r ? r.result : undefined);
+    t.onerror = () => mal(t.error);
+  });
+}
+export const db = {
+  todas: () => tx("readonly", (s) => s.getAll()),
+  leer: (id) => tx("readonly", (s) => s.get(id)),
+  guardar: (p) => { p.actualizado = Date.now(); return tx("readwrite", (s) => s.put(p)); },
+  borrar: (id) => tx("readwrite", (s) => s.delete(id)),
+};
+
+export const uid = (n = 8) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => "abcdefghjkmnpqrstuvwxyz23456789"[b % 31]).join("");
+
+// ---------- Presentación nueva ----------
+export function nuevaPresentacion(nombre) {
+  return {
+    id: uid(10), nombre: nombre || "Presentación sin título", texto: "", duracion: 15,
+    creado: Date.now(), actualizado: Date.now(),
+    slides: [], links: [], notas: [], asignacion: [],
+    expositores: [{ id: uid(6), nombre: "Expositor 1", rol: "Expositor", fuente: "local", push: "esc" + uid(8) }],
+    camara: { modo: "uno", forma: "circulo", diseno: "lado", esquina: "abajo-derecha", tam: "m", visible: true },
+    tema: { fondo: "#0B2545", acento: "#13A89E" },
+  };
+}
+export function nuevoExpositor(n) {
+  return { id: uid(6), nombre: "Expositor " + n, rol: "Expositor", fuente: "remota", push: "esc" + uid(8) };
+}
+
+// ---------- Enlaces de VDO.Ninja ----------
+export const enlaceCamara = (e) =>
+  `https://vdo.ninja/?push=${e.push}&webcam&autostart&label=${encodeURIComponent(e.nombre)}`;
+export const enlaceVista = (e) =>
+  `https://vdo.ninja/?view=${e.push}&solo&cleanoutput&noaudio&cover&transparent&nocursor`;
+
+// ---------- Canal entre ventanas (presentador ↔ pantalla) ----------
+export const canal = (id) => new BroadcastChannel("escena-" + id);
+
+// ---------- Geometría de la escena (todo en % del escenario 16:9) ----------
+const TAM = { lado: { s: 11, m: 13.6, l: 14.6 }, superpuesta: { s: 10, m: 13, l: 17 } };
+const R = 16 / 9; // 1 % del ancho equivale a R % del alto
+
+// Devuelve { slide:{x,y,w,h}, cams:[{x,y,w,h,visible,label:{x,y,w}}] }
+export function geometria(cam, n, activo) {
+  const lado = cam.diseno === "lado";
+  const slide = lado ? { x: 2, y: 8.5, w: 80, h: 80 } : { x: 0, y: 0, w: 100, h: 100 };
+  const forma = cam.forma;
+  // proporción ancho/alto del recuadro de cámara
+  const asp = forma === "circulo" ? 1 : lado ? 0.8 : 4 / 3;
+  const uno = cam.modo === "uno" || n <= 1;
+  const visibles = uno ? 1 : n;
+  let w = TAM[lado ? "lado" : "superpuesta"][cam.tam || "m"];
+  const etiqueta = 5.5; // alto reservado para el nombre (en % del alto)
+  const cams = [];
+  if (lado) {
+    // columna derecha de 83,5 % a 98 %
+    const alto = (ww) => (ww / asp) * R;
+    const disp = 84;
+    while (visibles * (alto(w) + etiqueta) + (visibles - 1) * 2 > disp && w > 4) w -= 0.25;
+    const h = alto(w), total = visibles * (h + etiqueta) + (visibles - 1) * 2;
+    let y = 8.5 + (80 - total) / 2;
+    if (y < 6) y = 6;
+    const x = 83.5 + (14.5 - w) / 2;
+    for (let i = 0; i < n; i++) {
+      const k = uno ? 0 : i;
+      const yy = y + k * (h + etiqueta + 2);
+      cams.push({ x, y: yy, w, h, visible: uno ? i === activo : true, label: { x: 82.5, y: yy + h + 1.2, w: 16.5 } });
+    }
+  } else {
+    const h = (w / asp) * R, m = 2.2;
+    const der = cam.esquina.includes("derecha"), abajo = cam.esquina.includes("abajo");
+    for (let i = 0; i < n; i++) {
+      const k = uno ? 0 : i;
+      const x = der ? 100 - m - w - k * (w + 1.5) : m + k * (w + 1.5);
+      const y = abajo ? 100 - m * R - h - 3.2 : m * R;
+      cams.push({ x, y, w, h, visible: uno ? i === activo : true, label: { x: x - 3, y: abajo ? y - 4.4 : y + h + 1.2, w: w + 6 } });
+    }
+  }
+  return { slide, cams };
+}
+
+// ---------- Utilidades ----------
+export const $ = (s, el = document) => el.querySelector(s);
+export const esc = (t) => String(t ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+export function urlsDeSlides(p) { return p.slides.map((b) => URL.createObjectURL(b)); }
+export function hora(seg) {
+  const s = Math.max(0, Math.floor(seg)), m = Math.floor(s / 60);
+  return String(m).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+}

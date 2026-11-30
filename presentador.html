@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escena · Presentador</title>
+<link rel="stylesheet" href="./css/app.css">
+<style>
+  body { background: #10161d; color: #e9eef2; height: 100vh; overflow: hidden; display: grid; grid-template-rows: auto 1fr auto; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 18px; border-bottom: 1px solid #253240; }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  header a { color: #9fb3c4; font-size: 14px; }
+  main { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: 16px; padding: 16px 18px; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .marco { position: relative; background: #000; border-radius: 8px; overflow: hidden; aspect-ratio: 16/9; }
+  .marco img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .etq { font-size: 12px; color: #8ea2b4; margin: 0 0 4px; }
+  #notas { flex: 1; overflow: auto; background: #18212b; border-radius: 8px; padding: 16px 18px; line-height: 1.55; white-space: pre-wrap; font-size: var(--fs, 20px); min-height: 120px; }
+  #notas.vacias { color: #6f8293; font-style: italic; }
+  .reloj { display: flex; align-items: center; gap: 10px; }
+  #tiempo { font: 600 34px/1 "Segoe UI", system-ui; font-variant-numeric: tabular-nums; }
+  #tiempo.aviso { color: #E9A23B; } #tiempo.fin { color: #ef6b5b; }
+  .fila { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  footer { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 18px 14px; border-top: 1px solid #253240; }
+  footer .sep { flex: 1; }
+  .btn.osc { background: #223040; color: #e9eef2; border-color: #2e3f51; }
+  .btn.osc:hover { background: #2c3e52; }
+  .btn.osc[aria-pressed="true"] { background: var(--acento, #13A89E); border-color: transparent; color: #fff; }
+  #cuenta { font: 600 16px "Segoe UI", system-ui; min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
+  #exps { display: flex; gap: 6px; flex-wrap: wrap; }
+  #salto { position: fixed; top: 70px; left: 50%; transform: translateX(-50%); background: var(--acento, #13A89E); color: #fff; padding: 8px 16px; border-radius: 8px; font-weight: 600; display: none; }
+  #webAviso { display: none; background: #3a2c12; color: #f3d39b; border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+  #webAviso.ver { display: flex; gap: 10px; align-items: center; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; overflow: auto; } body { overflow: auto; height: auto; } }
+</style>
+</head>
+<body>
+<header><h1 id="titulo">Presentador</h1><a href="./">Volver a la biblioteca</a></header>
+<main>
+  <div class="col">
+    <div><p class="etq">Ahora</p><div class="marco"><img id="actual" alt="Diapositiva actual"></div></div>
+    <div id="webAviso"><span>Se está mostrando una página enlazada.</span><button class="btn osc" id="cerrarWeb" type="button">Volver a la presentación</button></div>
+  </div>
+  <div class="col">
+    <div class="reloj"><span id="tiempo">00:00</span>
+      <button class="btn osc" id="tPlay" type="button">Iniciar</button><button class="btn osc" id="tReset" type="button">Reiniciar</button>
+      <span class="etq" id="tMeta" style="margin:0"></span></div>
+    <div><p class="etq">Siguiente</p><div class="marco" style="max-width: 62%"><img id="sig" alt="Diapositiva siguiente"></div></div>
+    <div class="fila"><p class="etq" style="margin:0;flex:1">Notas (solo las ves tú)</p>
+      <button class="btn osc" id="aMenos" type="button" aria-label="Letra más pequeña">A−</button><button class="btn osc" id="aMas" type="button" aria-label="Letra más grande">A+</button></div>
+    <div id="notas"></div>
+  </div>
+</main>
+<footer>
+  <button class="btn osc" id="prev" type="button">◀ Anterior</button><span id="cuenta"></span><button class="btn" id="next" type="button">Siguiente ▶</button>
+  <div id="exps" role="group" aria-label="Expositor en cámara"></div>
+  <span class="sep"></span>
+  <button class="btn osc" id="bCam" type="button" aria-pressed="true">Cámaras</button>
+  <button class="btn osc" id="bDis" type="button">Cambiar diseño</button>
+  <button class="btn" id="abrir" type="button">Abrir ventana para compartir</button>
+</footer>
+<div id="salto"></div>
+<script type="module">
+import { db, canal, urlsDeSlides, hora, $, esc } from "./js/comun.js";
+const id = new URLSearchParams(location.search).get("id");
+const P = id && await db.leer(id);
+if (!P) { document.body.innerHTML = '<p style="padding:30px">No se encontró la presentación en este navegador. <a href="./" style="color:#9fd">Ir a la biblioteca</a></p>'; throw 0; }
+document.title = P.nombre + " · Presentador";
+$("#titulo").textContent = P.nombre;
+document.documentElement.style.setProperty("--acento", P.tema.acento);
+const URLS = urlsDeSlides(P), N = URLS.length, E = P.expositores;
+const S = { slide: 0, activo: 0, cams: P.camara.visible !== false, diseno: P.camara.diseno, web: null };
+const ch = canal(id);
+const enviar = () => ch.postMessage({ t: "estado", s: { ...S } });
+
+E.forEach((e, i) => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "btn osc"; b.dataset.i = i;
+  b.textContent = (i + 1) + ". " + e.nombre; b.title = "Poner en cámara (tecla " + (i + 1) + " en la pantalla)";
+  b.onclick = () => { S.activo = i; pintar(); enviar(); };
+  $("#exps").appendChild(b);
+});
+if (E.length < 2 || P.camara.modo !== "uno") $("#exps").style.display = "none";
+
+function pintar() {
+  $("#actual").src = URLS[S.slide];
+  const s = $("#sig");
+  if (S.slide + 1 < N) { s.src = URLS[S.slide + 1]; s.style.visibility = "visible"; } else s.style.visibility = "hidden";
+  $("#cuenta").textContent = S.slide + 1 + " / " + N;
+  const t = (P.notas[S.slide] || "").trim(), n = $("#notas");
+  n.textContent = t || "Esta diapositiva no tiene notas."; n.classList.toggle("vacias", !t);
+  $("#exps").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.i === S.activo)));
+  $("#bCam").setAttribute("aria-pressed", String(S.cams));
+  $("#bDis").textContent = S.diseno === "lado" ? "Diseño: cámara al costado" : "Diseño: cámara encima";
+  $("#webAviso").classList.toggle("ver", !!S.web);
+}
+function ir(i) {
+  S.slide = Math.max(0, Math.min(N - 1, i));
+  const a = P.asignacion[S.slide]; if (a != null && a >= 0 && a < E.length) S.activo = a;
+  pintar(); enviar();
+}
+ch.onmessage = ({ data }) => {
+  if (data.t === "estado") { Object.assign(S, data.s); pintar(); }
+  if (data.t === "hola-pantalla") enviar();
+};
+ch.postMessage({ t: "hola-presentador" });
+
+$("#prev").onclick = () => ir(S.slide - 1);
+$("#next").onclick = () => ir(S.slide + 1);
+$("#bCam").onclick = () => { S.cams = !S.cams; pintar(); enviar(); };
+$("#bDis").onclick = () => { S.diseno = S.diseno === "lado" ? "superpuesta" : "lado"; pintar(); enviar(); };
+$("#cerrarWeb").onclick = () => { S.web = null; pintar(); enviar(); };
+let win = null;
+$("#abrir").onclick = () => {
+  if (win && !win.closed) { win.focus(); return; }
+  win = open("./pantalla.html?control=1&id=" + id, "escena-" + id, "popup,width=1280,height=760");
+};
+
+// letra de las notas
+let fs = Number(localStorage.getItem("escena-fs") || 20);
+const aplicaFs = () => { document.documentElement.style.setProperty("--fs", fs + "px"); try { localStorage.setItem("escena-fs", fs); } catch {} };
+$("#aMas").onclick = () => { fs = Math.min(40, fs + 2); aplicaFs(); };
+$("#aMenos").onclick = () => { fs = Math.max(12, fs - 2); aplicaFs(); };
+aplicaFs();
+
+// cronómetro
+const META = (P.duracion || 15) * 60;
+$("#tMeta").textContent = "Meta: " + (P.duracion || 15) + " min";
+let t0 = null, acum = 0, iv = null;
+const seg = () => acum + (t0 ? (Date.now() - t0) / 1000 : 0);
+function tick() { const s = seg(), el = $("#tiempo"); el.textContent = hora(s); el.classList.toggle("aviso", s >= META - 120 && s < META); el.classList.toggle("fin", s >= META); }
+$("#tPlay").onclick = () => {
+  if (t0) { acum = seg(); t0 = null; clearInterval(iv); $("#tPlay").textContent = "Continuar"; }
+  else { t0 = Date.now(); iv = setInterval(tick, 250); $("#tPlay").textContent = "Pausar"; }
+};
+$("#tReset").onclick = () => { acum = 0; t0 = t0 ? Date.now() : null; tick(); };
+
+// teclado: flechas, número + Enter para saltar
+let buf = "", bt;
+addEventListener("keydown", (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const k = e.key;
+  if (/^[0-9]$/.test(k)) { buf += k; $("#salto").style.display = "block"; $("#salto").textContent = "Ir a la diapositiva " + buf + " (Enter)"; clearTimeout(bt); bt = setTimeout(() => { buf = ""; $("#salto").style.display = "none"; }, 2500); return; }
+  if (k === "Enter" && buf) { e.preventDefault(); ir(Number(buf) - 1); buf = ""; $("#salto").style.display = "none"; return; }
+  if (["ArrowRight", "PageDown", " "].includes(k)) { e.preventDefault(); ir(S.slide + 1); }
+  else if (["ArrowLeft", "PageUp"].includes(k)) { e.preventDefault(); ir(S.slide - 1); }
+  else if (k.toLowerCase() === "x" && E.length > 1) { S.activo = (S.activo + 1) % E.length; pintar(); enviar(); }
+  else if (k === "Escape" && S.web) { S.web = null; pintar(); enviar(); }
+});
+URLS.forEach((u) => { const i = new Image(); i.src = u; });
+tick(); pintar();
+</script>
+</body>
+</html>

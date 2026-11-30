@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escena · Guía de uso</title>
+<link rel="stylesheet" href="./css/app.css">
+<style>
+  .wrap { max-width: 760px; margin: 0 auto; padding: 0 22px 60px; }
+  header { border-bottom: 1px solid var(--linea); margin-bottom: 26px; }
+  header .wrap { display: flex; align-items: center; height: 62px; padding-bottom: 0; }
+  .marca { font-weight: 700; font-size: 20px; color: var(--tinta); text-decoration: none; display: flex; gap: 10px; align-items: center; }
+  .marca i { width: 22px; height: 22px; border-radius: 50%; border: 5px solid var(--pet); display: inline-block; }
+  h1 { font-size: 28px; margin: 0 0 8px; }
+  h2 { font-size: 19px; margin: 30px 0 8px; }
+  p, li { color: #2b3844; }
+  li { margin-bottom: 6px; }
+  .nota { background: var(--panel); border-radius: 10px; padding: 12px 16px; font-size: 14px; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td, th { border-bottom: 1px solid var(--linea); padding: 8px 6px; text-align: left; vertical-align: top; }
+  kbd { background: var(--panel); border: 1px solid var(--linea); border-radius: 5px; padding: 1px 7px; font-family: inherit; font-size: 13px; }
+</style>
+</head>
+<body>
+<header><div class="wrap"><a class="marca" href="./"><i aria-hidden="true"></i>Escena</a></div></header>
+<main class="wrap">
+  <h1>Guía de uso</h1>
+  <p>Escena muestra tus diapositivas junto a la cámara de quien expone, en una sola ventana que compartes en Teams, Meet o Zoom. Tus notas quedan en otra ventana que solo ves tú.</p>
+
+  <h2>1. Prepara la presentación</h2>
+  <ol>
+    <li>En PowerPoint: <b>Archivo → Exportar → Crear PDF</b>. En Google Slides: <b>Archivo → Descargar → PDF</b>.</li>
+    <li>En Escena, crea una presentación nueva y sube el PDF. Los hipervínculos del PDF quedan clicables: al hacer clic, la página se abre dentro de la presentación.</li>
+    <li>Para traer tus notas del orador, usa «Copiar notas de un .pptx» con el archivo original. También puedes escribirlas en cada diapositiva.</li>
+  </ol>
+
+  <h2>2. Agrega a los expositores</h2>
+  <ul>
+    <li><b>Esta computadora:</b> usa la cámara del equipo donde abres la ventana para compartir. Ideal si presentas solo.</li>
+    <li><b>Otro dispositivo:</b> copia su enlace de cámara y envíaselo. Lo abre en su celular o laptop, acepta el permiso de cámara y deja esa pestaña abierta. Su imagen aparece en tu pantalla en pocos segundos.</li>
+    <li><b>Un solo espacio:</b> todos comparten el mismo lugar y se ve quien habla. Cambias con los botones del presentador, con las teclas <kbd>1</kbd>–<kbd>9</kbd> o <kbd>X</kbd> en la pantalla, o asignando un expositor a cada diapositiva para que cambie solo.</li>
+    <li><b>Todos a la vez:</b> las cámaras aparecen juntas, una debajo de otra o en fila.</li>
+  </ul>
+  <p class="nota">El audio no pasa por Escena: cada expositor habla por la reunión (Teams, Meet o Zoom) con su micrófono. Las cámaras de Escena llegan sin sonido para evitar eco.</p>
+
+  <h2>3. Presenta en Teams</h2>
+  <ol>
+    <li>Pulsa <b>Presentar</b>: se abre la vista del presentador con notas, siguiente diapositiva y cronómetro.</li>
+    <li>Pulsa <b>Abrir ventana para compartir</b>. Agrándala o ponla en pantalla completa con <kbd>F</kbd>.</li>
+    <li>En Teams: <b>Compartir → Ventana</b> y elige la ventana de Escena (no la pantalla completa, para que nadie vea tus notas).</li>
+    <li>Avanza desde la vista del presentador. La ventana compartida cambia sola. No la minimices: si se minimiza, Teams deja de enviarla.</li>
+    <li>Apaga tu cámara en Teams mientras presentas. Así no te ven dos veces y la cámara queda libre para Escena.</li>
+  </ol>
+
+  <h2>Atajos</h2>
+  <table>
+    <tr><th>Tecla</th><th>Qué hace</th></tr>
+    <tr><td><kbd>→</kbd> <kbd>Espacio</kbd> / <kbd>←</kbd></td><td>Siguiente / anterior</td></tr>
+    <tr><td>Número + <kbd>Enter</kbd></td><td>Saltar a esa diapositiva (en el presentador)</td></tr>
+    <tr><td><kbd>X</kbd></td><td>Pasar la cámara al siguiente expositor</td></tr>
+    <tr><td><kbd>1</kbd>–<kbd>9</kbd></td><td>Poner en cámara a ese expositor (en la pantalla)</td></tr>
+    <tr><td><kbd>C</kbd></td><td>Mostrar u ocultar cámaras</td></tr>
+    <tr><td><kbd>L</kbd></td><td>Cambiar diseño: cámara al costado o encima</td></tr>
+    <tr><td><kbd>F</kbd></td><td>Pantalla completa</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>Cerrar una página enlazada y volver</td></tr>
+  </table>
+
+  <h2>Dónde se guarda todo</h2>
+  <p>Las presentaciones se guardan solo en el navegador de tu computadora; no se suben a ningún servidor. Para usarlas en otra computadora, pulsa <b>Exportar (.zip)</b> e impórtalas allá. Si borras los datos del navegador, también se borran.</p>
+
+  <h2>Si algo falla</h2>
+  <ul>
+    <li><b>No se ve la cámara de otro expositor:</b> revisa que tenga su enlace abierto y que haya aceptado el permiso de cámara. Recargar la ventana compartida también ayuda.</li>
+    <li><b>Mi cámara sale negra:</b> otra aplicación la está usando. Apaga la cámara en Teams o cambia el expositor a «Otro dispositivo» y conéctate desde tu celular.</li>
+    <li><b>Una página enlazada sale en blanco:</b> algunos sitios no permiten mostrarse dentro de otra página. Usa «Abrir en pestaña nueva».</li>
+  </ul>
+</main>
+</body>
+</html>
