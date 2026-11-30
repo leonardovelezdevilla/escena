@@ -16,6 +16,7 @@
   .marco img { width: 100%; height: 100%; object-fit: contain; display: block; }
   .etq { font-size: 12px; color: #8ea2b4; margin: 0 0 4px; }
   #notas { flex: 1; overflow: auto; background: #18212b; border-radius: 8px; padding: 16px 18px; line-height: 1.55; white-space: pre-wrap; font-size: var(--fs, 20px); min-height: 120px; }
+  #notasEd { flex: 1; min-height: 120px; background: #1d2834; color: #e9eef2; border: 1px solid var(--acento, #13A89E); border-radius: 8px; padding: 16px 18px; font: var(--fs, 20px)/1.55 "Segoe UI", system-ui; resize: none; }
   #notas.vacias { color: #6f8293; font-style: italic; }
   .reloj { display: flex; align-items: center; gap: 10px; }
   #tiempo { font: 600 34px/1 "Segoe UI", system-ui; font-variant-numeric: tabular-nums; }
@@ -47,8 +48,9 @@
       <span class="etq" id="tMeta" style="margin:0"></span></div>
     <div><p class="etq">Siguiente</p><div class="marco" style="max-width: 62%"><img id="sig" alt="Diapositiva siguiente"></div></div>
     <div class="fila"><p class="etq" style="margin:0;flex:1">Notas (solo las ves tú)</p>
-      <button class="btn osc" id="aMenos" type="button" aria-label="Letra más pequeña">A−</button><button class="btn osc" id="aMas" type="button" aria-label="Letra más grande">A+</button></div>
+      <button class="btn osc" id="bEditar" type="button" aria-pressed="false">Editar</button><button class="btn osc" id="aMenos" type="button" aria-label="Letra más pequeña">A−</button><button class="btn osc" id="aMas" type="button" aria-label="Letra más grande">A+</button></div>
     <div id="notas"></div>
+    <textarea id="notasEd" hidden aria-label="Editar notas de esta diapositiva" placeholder="Escribe aquí la nota de esta diapositiva. Se guarda sola."></textarea>
   </div>
 </main>
 <footer>
@@ -87,7 +89,8 @@ function pintar() {
   if (S.slide + 1 < N) { s.src = URLS[S.slide + 1]; s.style.visibility = "visible"; } else s.style.visibility = "hidden";
   $("#cuenta").textContent = S.slide + 1 + " / " + N;
   const t = (P.notas[S.slide] || "").trim(), n = $("#notas");
-  n.textContent = t || "Esta diapositiva no tiene notas."; n.classList.toggle("vacias", !t);
+  n.textContent = t || "Esta diapositiva no tiene notas. Pulsa «Editar» para agregar una."; n.classList.toggle("vacias", !t);
+  const ed = $("#notasEd"); if (editando && document.activeElement !== ed) ed.value = P.notas[S.slide] || "";
   $("#exps").querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(+b.dataset.i === S.activo)));
   $("#bCam").setAttribute("aria-pressed", String(S.cams));
   $("#bDis").textContent = S.diseno === "lado" ? "Diseño: cámara al costado" : "Diseño: cámara encima";
@@ -115,6 +118,16 @@ $("#abrir").onclick = () => {
   win = open("./pantalla.html?control=1&id=" + id, "escena-" + id, "popup,width=1280,height=760");
 };
 
+// editar notas en vivo
+let editando = false, tg;
+$("#bEditar").onclick = () => {
+  editando = !editando;
+  $("#bEditar").setAttribute("aria-pressed", String(editando)); $("#bEditar").textContent = editando ? "Listo" : "Editar";
+  $("#notas").hidden = editando; $("#notasEd").hidden = !editando;
+  if (editando) { $("#notasEd").value = P.notas[S.slide] || ""; $("#notasEd").focus(); } else pintar();
+};
+$("#notasEd").oninput = (e) => { P.notas[S.slide] = e.target.value; clearTimeout(tg); tg = setTimeout(() => db.guardar(P), 400); };
+
 // letra de las notas
 let fs = Number(localStorage.getItem("escena-fs") || 20);
 const aplicaFs = () => { document.documentElement.style.setProperty("--fs", fs + "px"); try { localStorage.setItem("escena-fs", fs); } catch {} };
@@ -138,6 +151,7 @@ $("#tReset").onclick = () => { acum = 0; t0 = t0 ? Date.now() : null; tick(); };
 let buf = "", bt;
 addEventListener("keydown", (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.target.closest && e.target.closest("textarea, input")) return;
   const k = e.key;
   if (/^[0-9]$/.test(k)) { buf += k; $("#salto").style.display = "block"; $("#salto").textContent = "Ir a la diapositiva " + buf + " (Enter)"; clearTimeout(bt); bt = setTimeout(() => { buf = ""; $("#salto").style.display = "none"; }, 2500); return; }
   if (k === "Enter" && buf) { e.preventDefault(); ir(Number(buf) - 1); buf = ""; $("#salto").style.display = "none"; return; }
