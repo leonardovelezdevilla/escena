@@ -20,8 +20,14 @@ Librerías incluidas en `vendor/`: pdf.js 4.10, JSZip 3, PeerJS 1.5, qrcode-gene
 
 Sitio en vivo: https://escena.velezdevilla.com (también https://escena-ehu.pages.dev)
 
+En la portada, «Probar con un ejemplo» crea una presentación lista para ver las tres ventanas sin tener un PDF a mano.
+
 Para ejecutarlo en tu computadora basta servir la carpeta con cualquier servidor estático, por ejemplo `python -m http.server`, y abrir `http://localhost:8000`.
 Las propuestas y mejoras son bienvenidas mediante *issues* y *pull requests*.
+
+## Pruebas
+
+`node --test pruebas/*.test.mjs` (Node 20 o superior, sin instalar nada). Cubren la geometría de las cámaras, la unión de cambios entre ventanas, la importación de archivos .zip y el acceso a las credenciales TURN. Corren solas en cada *push*.
 
 ## Licencia
 

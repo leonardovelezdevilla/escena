@@ -97,7 +97,7 @@
   #bar button:hover, #bar button:focus-visible { background: var(--acento); outline: none; }
   .espejo, .espejo * { pointer-events: none !important; cursor: default !important; }
   .espejo #bar { display: none; }
-  .cam .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #34495a; color: #dbe5ee; font: 600 2.2cqw "Segoe UI", system-ui; }
+  .cam .ph { position: absolute; inset: 0; display: flex; flex-direction: column; gap: .3cqw; text-align: center; align-items: center; justify-content: center; background: #34495a; color: #dbe5ee; font: 600 2.2cqw "Segoe UI", system-ui; }
   #cuenta { min-width: 62px; text-align: center; font-variant-numeric: tabular-nums; }
 </style>
 </head>
@@ -109,7 +109,7 @@
     <div id="links"></div>
     <div id="rec"><div id="recCont"></div><span id="recPag"></span></div>
     <div id="cap"><video muted playsinline autoplay></video><p id="capAviso"></p></div>
-    <div id="web"><iframe title="Página enlazada" allow="autoplay; fullscreen; clipboard-write"></iframe></div>
+    <div id="web"><iframe title="Página enlazada" allow="autoplay; fullscreen; clipboard-write" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads allow-presentation"></iframe></div>
     <div class="chip" id="chip" hidden><button id="chipNueva" type="button">Abrir en pestaña nueva</button><button id="chipVolver" type="button">Volver a la presentación</button></div>
     <div id="qrPub"></div><div id="preg"><small id="pregDe"></small><span id="pregTxt"></span></div>
     <div id="enc"><div><h2 id="encP"></h2><div id="encBarras"></div><div id="encTot"></div></div><div id="encQr"></div></div>
@@ -130,7 +130,7 @@
 </div>
 <script src="./vendor/qrcode.js"></script>
 <script type="module">
-import { db, canal, geometria, enlaceVista, urlsDeSlides, normalizar, Pizarra, conectarPizarra, pctDe, qrSvg, base, uid, $, esc } from "./js/comun.js";
+import { db, canal, geometria, enlaceVista, urlSegura, urlsDeSlides, normalizar, Pizarra, conectarPizarra, pctDe, qrSvg, base, uid, $, esc } from "./js/comun.js";
 import { desenfocar } from "./js/desenfoque.js";
 
 const qs = new URLSearchParams(location.search), id = qs.get("id");
@@ -168,15 +168,17 @@ const avisaCon = espejo ? () => {} : () => ch.postMessage({ t: "conexion", estad
 const camEls = E.map((e, i) => {
   const d = document.createElement("div"); d.className = "cam " + P.camara.forma;
   let frame = null;
+  // iniciales: se ven en el espejo y mientras la cámara de esta computadora no da imagen
+  const ph = document.createElement("div"); ph.className = "ph";
+  ph.textContent = e.nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join("");
+  if (espejo || e.fuente === "local") d.appendChild(ph);
   if (espejo) {
-    const ph = document.createElement("div"); ph.className = "ph";
-    ph.textContent = e.nombre.split(/\s+/).filter(Boolean).slice(0, 2).map((x) => x[0].toUpperCase()).join("");
-    d.appendChild(ph);
   } else if (e.fuente === "local") {
     const v = document.createElement("video"); v.autoplay = true; v.muted = true; v.playsInline = true; d.appendChild(v);
-    navigator.mediaDevices?.getUserMedia({ video: { width: 1280, height: 720 }, audio: false })
+    const pedida = navigator.mediaDevices ? navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false }) : Promise.reject(new Error("sin cámara"));
+    pedida
       .then(async (s) => {
-        v.srcObject = s; conexion[i] = true; avisaCon();
+        v.srcObject = s; conexion[i] = true; avisaCon(); ph.hidden = true; ph.style.display = "none";
         const tr = s.getVideoTracks()[0], cap = tr.getCapabilities?.() || {};
         if (e.fondo === "desenfocado") {
           let nativo = false;
@@ -185,6 +187,7 @@ const camEls = E.map((e, i) => {
           }
           if (!nativo) desenfocar(v).then((cv) => { d.appendChild(cv); v.style.visibility = "hidden"; }).catch((x) => console.warn("desenfoque", x));
         }
+        tr.onended = () => { conexion[i] = false; ph.hidden = false; ph.style.display = ""; avisaCon(); }; // se desconectó o la tomó otra aplicación
         addEventListener("pagehide", () => s.getTracks().forEach((x) => x.stop()));
       })
       .catch(() => { conexion[i] = false; avisaCon(); });
@@ -213,6 +216,8 @@ if (!espejo) setInterval(() => camEls.forEach((c) => c.frame?.contentWindow?.pos
 const recURL = new Map();
 const urlRec = (r, k) => { const key = r.id + ":" + k; if (!recURL.has(key)) recURL.set(key, URL.createObjectURL(k === "v" ? r.blob : r.paginas[k])); return recURL.get(key); };
 let recActual = null, vidN = -1;
+// una página ajena puede funcionar normal, pero no cambiar la ventana que ve el público
+const SANDBOX = $("#web iframe").getAttribute("sandbox");
 const ytEmbed = (u) => { const m = u.match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/); return m ? `https://www.youtube.com/embed/${m[1]}?enablejsapi=1&rel=0&modestbranding=1` : u; };
 function pintarRecurso() {
   const R = $("#rec"), C = $("#recCont"), r = S.recurso && P.recursos.find((x) => x.id === S.recurso.id);
@@ -226,7 +231,9 @@ function pintarRecurso() {
     else C.innerHTML = `<iframe title="${esc(r.nombre)}" allow="autoplay; fullscreen; encrypted-media"></iframe>`;
     const v = C.querySelector("video");
     if (v) { v.src = urlRec(r, "v"); if (espejo) v.muted = true; const prog = () => !espejo && ch.postMessage({ t: "vprog", cur: v.currentTime, dur: v.duration || 0, play: !v.paused }); v.ontimeupdate = v.onpause = v.onplay = v.onended = prog; }
-    const f = C.querySelector("iframe"); if (f) f.src = r.tipo === "youtube" ? ytEmbed(r.url) + (espejo ? "&mute=1" : "") : r.url;
+    const f = C.querySelector("iframe");
+    if (f && r.tipo === "youtube") f.src = urlSegura(ytEmbed(r.url) + (espejo ? "&mute=1" : "")) || "about:blank";
+    else if (f) { f.setAttribute("sandbox", SANDBOX); f.src = urlSegura(r.url) || "about:blank"; }
   }
   if (r.paginas?.length) { C.querySelector("img").src = urlRec(r, Math.min(pag, r.paginas.length - 1)); $("#recPag").textContent = r.paginas.length > 1 ? `${pag + 1} / ${r.paginas.length}` : ""; }
   else $("#recPag").textContent = "";
@@ -267,6 +274,7 @@ function pintarEncuesta() {
   const url = S.peer ? base() + "movil.html#v=" + S.peer : "";
   const qr = $("#encQr");
   if (qr.dataset.url !== url) { qr.dataset.url = url; qr.innerHTML = url ? qrSvg(url) + "Escanea el código para votar" : "Preparando el código…"; }
+  if (!url && S.sinRed) qr.innerHTML = "No se pudo preparar el código. Reintenta desde la vista del presentador.";
 }
 
 // ---------- dibujo general ----------
@@ -301,7 +309,7 @@ function pintar() {
     L.appendChild(b);
   });
   const w = $("#web"), f = w.querySelector("iframe");
-  if (S.web) { if (f.dataset.url !== S.web) { f.src = S.web; f.dataset.url = S.web; } w.classList.add("abierta"); } else w.classList.remove("abierta");
+  if (S.web) { if (f.dataset.url !== S.web) { f.src = urlSegura(S.web) || "about:blank"; f.dataset.url = S.web; } w.classList.add("abierta"); } else w.classList.remove("abierta");
   pintarRecurso(); pintarEncuesta(); pintarCaptura();
   const qp = $("#qrPub"), urlPub = S.peer ? base() + "movil.html#v=" + S.peer : "";
   qp.classList.toggle("ver", !!(S.qrPublico && urlPub && !S.encuesta));
@@ -325,7 +333,8 @@ const cerrarOverlay = () => { S.web = null; S.recurso = null; S.video = null; pi
 
 ch.onmessage = ({ data }) => {
   if (data.t === "estado") { Object.assign(S, data.s); pintar(); }
-  else if (data.t === "hola-presentador") { enviar(); avisaCon(); }
+  else if (data.t === "hola-presentador") { enviar(); avisaCon(); if (!espejo && !piz.vacia) ch.postMessage({ t: "pizarra", vistas: piz.exportar() }); }
+  else if (data.t === "pizarra") piz.cargar(data.vistas);
   else if (data.t === "laser") piz.laser(data.x, data.y);
   else if (data.t === "dibujo") piz.op(data.o);
   else if (data.t === "captura-nueva") { const v = $("#cap video"); v.srcObject = null; pintarCaptura(); }
@@ -381,7 +390,7 @@ addEventListener("pointermove", (ev) => {
 });
 addEventListener("pointerup", () => { if (!arr) return; arr.d.classList.remove("arrastrando"); arr = null; guardarPos(); });
 let tPos;
-function guardarPos() { if (espejo) return; enviar(); clearTimeout(tPos); tPos = setTimeout(async () => { const p = await db.leer(id); if (p) { p.camara.pos = S.camPos; await db.guardar(p); } }, 500); }
+function guardarPos() { if (espejo) return; enviar(); clearTimeout(tPos); tPos = setTimeout(() => db.cambiar(id, (p) => { if (p) p.camara.pos = S.camPos; return p; }).catch(console.warn), 500); }
 
 const herr = (h) => { S.herr = S.herr === h ? "ninguna" : h; if (S.herr !== "laser") { piz.laser(null); ch.postMessage({ t: "laser", x: null }); } pintar(); enviar(); };
 const acciones = {

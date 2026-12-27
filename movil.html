@@ -41,7 +41,8 @@
 </head>
 <body>
 <h1 id="titulo">Escena</h1>
-<p class="estado" id="estado">Conectando…</p>
+<p class="estado" id="estado" role="status">Conectando…</p>
+<button id="reintentar" type="button" class="prim" hidden>Reintentar</button>
 
 <section id="vControl" hidden>
   <div id="cuenta"></div>
@@ -74,6 +75,10 @@
 const $ = (s) => document.querySelector(s);
 const h = new URLSearchParams(location.hash.slice(1));
 const host = h.get("c") || h.get("v"), token = h.get("k"), modoControl = !!h.get("c");
+const enviarMsg = (m) => {
+  if (conn?.open) { conn.send(m); return true; }
+  $("#estado").textContent = "Todavía no hay conexión. Espera un momento y vuelve a intentarlo."; return false;
+};
 let dev = ""; try { dev = localStorage.getItem("escena-dev") || ""; if (!dev) { dev = Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem("escena-dev", dev); } } catch { dev = Math.random().toString(36).slice(2); }
 let conn = null, ultimo = null;
 const elegidas = {};
@@ -81,8 +86,8 @@ const elegidas = {};
 let opciones = null, intentos = 0;
 async function conectar() {
   if (!host) { $("#estado").textContent = "Este enlace no es válido. Escanea de nuevo el código."; return; }
-  if (!opciones) { try { const d = await (await fetch("/api/turn", { cache: "no-store" })).json(); opciones = { debug: 0, config: { iceServers: d.iceServers?.length ? d.iceServers : [{ urls: "stun:stun.cloudflare.com:3478" }] } }; } catch { opciones = { debug: 0 }; } }
-  intentos++;
+  if (!opciones) { try { const d = await (await fetch("/api/turn", { cache: "no-store", signal: AbortSignal.timeout(6000) })).json(); opciones = { debug: 0, config: { iceServers: d.iceServers?.length ? d.iceServers : [{ urls: "stun:stun.cloudflare.com:3478" }] } }; } catch { opciones = { debug: 0 }; } }
+  intentos++; $("#reintentar").hidden = true;
   const peer = new Peer(opciones);
   peer.on("open", () => {
     conn = peer.connect(host, { reliable: true });
@@ -90,7 +95,7 @@ async function conectar() {
       if (conn && !conn.open) {
         $("#estado").textContent = intentos < 3 ? "La conexión está tardando. Reintentando…" : "No se pudo conectar. Prueba conectando el celular a la misma WiFi que la computadora.";
         try { peer.destroy(); } catch {}
-        if (intentos < 3) setTimeout(conectar, 1000);
+        if (intentos < 3) setTimeout(conectar, 1000); else $("#reintentar").hidden = false;
       }
     }, 15000);
     conn.on("open", () => {
@@ -98,7 +103,7 @@ async function conectar() {
     conn.on("data", recibir);
     conn.on("close", () => { $("#estado").textContent = "Se perdió la conexión. Reintentando…"; try { peer.destroy(); } catch {} setTimeout(conectar, 2000); });
   });
-  peer.on("error", (e) => { $("#estado").textContent = e.type === "peer-unavailable" ? "La presentación no está abierta. Pide que abran la vista del presentador." : "No se pudo conectar. Revisa tu internet."; });
+  peer.on("error", (e) => { $("#reintentar").hidden = false; $("#estado").textContent = e.type === "peer-unavailable" ? "La presentación no está abierta. Pide que abran la vista del presentador." : "No se pudo conectar. Revisa tu internet."; });
 }
 function recibir(d) {
   if (!d || typeof d !== "object") return;
@@ -115,7 +120,7 @@ function pintarControl(d) {
   $("#nota").textContent = d.nota || "";
   $("#rec").classList.toggle("ver", !!d.recurso); $("#recTxt").textContent = d.recurso ? "Mostrando: " + d.recurso : "";
   const E = $("#exps"); E.innerHTML = "";
-  (d.exps || []).forEach((n, i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = n; b.setAttribute("aria-pressed", String(i === d.activo)); b.onclick = () => conn.send({ t: "cmd", a: "exp", i }); E.appendChild(b); });
+  (d.exps || []).forEach((n, i) => { const b = document.createElement("button"); b.type = "button"; b.textContent = n; b.setAttribute("aria-pressed", String(i === d.activo)); b.onclick = () => enviarMsg({ t: "cmd", a: "exp", i }); E.appendChild(b); });
 }
 function pintarVoto(d) {
   const q = d.encuesta, V = $("#vVoto");
@@ -127,26 +132,27 @@ function pintarVoto(d) {
   q.opciones.forEach((o, i) => {
     const b = document.createElement("button"); b.type = "button"; b.textContent = o;
     b.className = elegidas[q.id] === i ? "elegida" : "";
-    b.onclick = () => { elegidas[q.id] = i; conn.send({ t: "voto", enc: q.id, op: i, dev }); pintarVoto(ultimo); };
+    b.onclick = () => { if (!enviarMsg({ t: "voto", enc: q.id, op: i, dev })) return; elegidas[q.id] = i; pintarVoto(ultimo); };
     O.appendChild(b);
   });
   $("#gracias").hidden = elegidas[q.id] == null;
 }
 ["👏", "❤️", "😂", "😮", "👍", "🔥"].forEach((e) => {
   const b = document.createElement("button"); b.type = "button"; b.textContent = e; b.setAttribute("aria-label", "Reaccionar " + e);
-  b.onclick = () => { conn?.send({ t: "reaccion", e }); b.animate?.([{ transform: "scale(1.25)" }, { transform: "scale(1)" }], 250); navigator.vibrate?.(15); };
+  b.onclick = () => { if (!enviarMsg({ t: "reaccion", e })) return; b.animate?.([{ transform: "scale(1.25)" }, { transform: "scale(1)" }], 250); navigator.vibrate?.(15); };
   $("#reac").appendChild(b);
 });
 let ultPreg = 0;
 $("#pEnviar").onclick = () => {
-  const texto = $("#pTxt").value.trim(); if (!texto || !conn) return;
+  const texto = $("#pTxt").value.trim(); if (!texto) return;
   if (Date.now() - ultPreg < 8000) { $("#estado").textContent = "Espera unos segundos antes de enviar otra pregunta."; return; }
-  ultPreg = Date.now(); $("#pOk").hidden = true;
-  conn.send({ t: "pregunta", texto, nombre: $("#pNom").value.trim() });
+  $("#pOk").hidden = true;
+  if (enviarMsg({ t: "pregunta", texto, nombre: $("#pNom").value.trim() })) ultPreg = Date.now();
 };
-$("#ant").onclick = () => conn?.send({ t: "cmd", a: "prev" });
-$("#sig").onclick = () => conn?.send({ t: "cmd", a: "next" });
-$("#volver").onclick = () => conn?.send({ t: "cmd", a: "volver" });
+$("#ant").onclick = () => enviarMsg({ t: "cmd", a: "prev" });
+$("#sig").onclick = () => enviarMsg({ t: "cmd", a: "next" });
+$("#volver").onclick = () => enviarMsg({ t: "cmd", a: "volver" });
+$("#reintentar").onclick = () => { intentos = 0; $("#estado").textContent = "Conectando…"; conectar(); };
 conectar();
 </script>
 </body>

@@ -100,6 +100,7 @@
       <p>Sube tu presentación en PDF, agrega a los expositores y comparte una sola ventana en Teams, Meet o Zoom. Tú ves tus notas; el público ve la diapositiva y a quien está hablando.</p>
       <div class="acciones">
         <button class="btn" id="bNueva" type="button">Nueva presentación</button>
+        <button class="btn sec" id="bEjemplo" type="button">Probar con un ejemplo</button>
         <label class="btn sec" style="margin:0;color:var(--tinta)">Importar archivo .zip<input type="file" id="fImport" accept=".zip" class="sr"></label>
       </div>
     </div>
@@ -227,7 +228,8 @@
 
 <script src="./vendor/jszip.min.js"></script>
 <script type="module">
-import { db, uid, nuevaPresentacion, nuevoExpositor, enlaceCamara, geometria, normalizar, hora, $, esc } from "./js/comun.js";
+import { db, uid, nuevaPresentacion, nuevoExpositor, moverExpositor, instantanea, fusionar, sanear, urlSegura, enlaceCamara, geometria, normalizar, $, esc } from "./js/comun.js";
+import { presentacionEjemplo } from "./js/ejemplo.js";
 import * as pdfjs from "./vendor/pdf.min.mjs";
 pdfjs.GlobalWorkerOptions.workerSrc = "./vendor/pdf.worker.min.mjs";
 
@@ -238,9 +240,10 @@ const libera = () => { urls.forEach(URL.revokeObjectURL); urls = []; };
 // ---------- navegación ----------
 async function ruta() {
   const m = location.hash.match(/^#\/p\/(\w+)/);
+  await guardarYa(); // lo último que escribiste, antes de cambiar de vista
   libera();
   $("#migas").hidden = !m;
-  if (m && (P = await db.leer(m[1]))) { normalizar(P); $("#vBiblio").hidden = true; $("#vEditor").hidden = false; editor(); }
+  if (m && (P = await db.leer(m[1]))) { normalizar(P); leido = instantanea(P); $("#vBiblio").hidden = true; $("#vEditor").hidden = false; editor(); }
   else { P = null; $("#vEditor").hidden = true; $("#vBiblio").hidden = false; biblioteca(); }
   scrollTo(0, 0);
 }
@@ -250,30 +253,70 @@ addEventListener("hashchange", ruta);
 async function biblioteca() {
   const todas = (await db.todas()).sort((a, b) => b.actualizado - a.actualizado);
   const L = $("#lista"); L.innerHTML = "";
-  if (!todas.length) { L.innerHTML = '<p class="vacia">Aún no tienes presentaciones. Crea una con «Nueva presentación».</p>'; return; }
+  if (!todas.length) { L.innerHTML = '<p class="vacia">Aún no tienes presentaciones. Crea una con «Nueva presentación» o mira cómo funciona con «Probar con un ejemplo».</p>'; return; }
   for (const p of todas) {
     const u = p.slides[0] ? URL.createObjectURL(p.slides[0]) : ""; if (u) urls.push(u);
     const d = document.createElement("article"); d.className = "tarjeta";
     d.innerHTML = `<div class="mini" style="${u ? `background-image:url(${u})` : ""}"></div><div class="cuerpo">
       <h3>${esc(p.nombre)}</h3><small>${p.slides.length} diapositivas · ${p.expositores.length} expositor${p.expositores.length === 1 ? "" : "es"}</small>
-      <div class="acciones"><button class="btn" data-a="presentar" type="button">Presentar</button><a class="btn sec" href="#/p/${p.id}">Editar</a></div></div>`;
+      <div class="acciones"><button class="btn" data-a="presentar" type="button">Presentar</button><a class="btn sec" href="#/p/${esc(p.id)}">Editar</a></div></div>`;
     d.querySelector('[data-a="presentar"]').onclick = () => presentar(p);
     L.appendChild(d);
   }
 }
-function presentar(p) {
+async function presentar(p) {
   if (!p.slides.length) { aviso("Primero sube el PDF de la presentación."); return; }
-  location.href = "./presentador.html?id=" + p.id;
+  await guardarYa();
+  location.href = "./presentador.html?id=" + encodeURIComponent(p.id);
 }
-$("#bNueva").onclick = async () => { const p = nuevaPresentacion(); await db.guardar(p); location.hash = "#/p/" + p.id; };
+$("#bNueva").onclick = async () => { const p = nuevaPresentacion(); await db.guardar(p); conservar(); location.hash = "#/p/" + p.id; };
+$("#bEjemplo").onclick = async () => {
+  const b = $("#bEjemplo"); b.disabled = true;
+  try { const p = await presentacionEjemplo(); await db.guardar(p); location.href = "./presentador.html?id=" + p.id; }
+  catch (e) { console.error(e); aviso("No se pudo crear el ejemplo en este navegador."); }
+  b.disabled = false;
+};
+// pide al navegador que no borre las presentaciones cuando le falte espacio
+const conservar = () => { navigator.storage?.persist?.().catch(() => {}); };
 
 // ---------- editor ----------
-let tGuardar;
+let tGuardar = null, porGuardar = null, leido = null, enCurso = Promise.resolve();
 function guardar() {
   $("#guardado").textContent = "Guardando…";
+  porGuardar = P; // la presentación que se editó, aunque luego se cambie de vista
   clearTimeout(tGuardar);
-  tGuardar = setTimeout(async () => { await db.guardar(P); $("#guardado").textContent = "Guardado"; }, 350);
+  tGuardar = setTimeout(guardarYa, 350);
 }
+// guarda ya lo pendiente. Si otra ventana (el presentador) cambió notas o movió la cámara, las conserva.
+function guardarYa() {
+  clearTimeout(tGuardar); tGuardar = null;
+  const p = porGuardar; porGuardar = null;
+  if (p) enCurso = enCurso.then(() => escribir(p));
+  return enCurso;
+}
+async function escribir(p) {
+  const base = p === P ? leido : null;
+  try {
+    await db.cambiar(p.id, (g) => (!g ? null : base ? fusionar(base, p, g) : p)); // si se eliminó en otra pestaña, no la revive
+    if (p === P) { leido = instantanea(P); notasEnPantalla(); if (!porGuardar) $("#guardado").textContent = "Guardado"; }
+  } catch (e) {
+    console.error(e); $("#guardado").textContent = "No se pudo guardar";
+    aviso(e?.name === "QuotaExceededError" ? "El navegador se quedó sin espacio. Exporta y elimina alguna presentación." : "No se pudo guardar el último cambio.");
+  }
+}
+const guardarAhora = (p = P) => { porGuardar = p; return guardarYa(); };
+function notasEnPantalla() {
+  document.querySelectorAll(".sl textarea").forEach((t, i) => { if (t !== document.activeElement && t.value !== (P.notas[i] || "")) t.value = P.notas[i] || ""; });
+}
+// al volver a esta pestaña se ven las notas que escribiste en el presentador
+async function traerCambios() {
+  if (!P || porGuardar || document.visibilityState !== "visible") return;
+  const p = P, g = await db.leer(p.id);
+  if (g && p === P && !porGuardar) { fusionar(leido, P, g); leido = instantanea(P); notasEnPantalla(); }
+}
+addEventListener("focus", traerCambios);
+document.addEventListener("visibilitychange", () => (document.visibilityState === "hidden" ? guardarYa() : traerCambios()));
+addEventListener("pagehide", guardarYa);
 function editor() {
   $("#eTitulo").textContent = P.nombre;
   $("#guardado").textContent = "";
@@ -327,13 +370,16 @@ function expositores() {
     f.onchange = () => { e.fuente = f.value; guardar(); expositores(); };
     const fila = d.querySelector(".fila");
     if (e.fuente === "remota") {
-      const cp = boton("Copiar enlace de cámara", "sec", async () => { await navigator.clipboard.writeText(enlaceCamara(e)); aviso("Enlace copiado. Envíaselo a " + e.nombre + "."); });
+      const cp = boton("Copiar enlace de cámara", "sec", async () => {
+        try { await navigator.clipboard.writeText(enlaceCamara(e)); aviso("Enlace copiado. Envíaselo a " + e.nombre + "."); }
+        catch { prompt("Copia este enlace y envíaselo a " + e.nombre + ":", enlaceCamara(e)); }
+      });
       const ab = boton("Abrir aquí", "sec", () => open(enlaceCamara(e), "_blank"));
       ab.title = "Abre la cámara de este expositor en esta computadora";
       fila.append(cp, ab);
     }
     if (P.expositores.length > 1) {
-      const up = boton("Subir", "sec", () => { P.expositores.splice(i - 1, 0, P.expositores.splice(i, 1)[0]); guardar(); expositores(); previa(); slides(); });
+      const up = boton("Subir", "sec", () => { moverExpositor(P, i, i - 1); guardar(); expositores(); previa(); slides(); });
       up.disabled = i === 0;
       fila.append(up, boton("Quitar", "peligro", () => {
         P.expositores.splice(i, 1);
@@ -402,14 +448,15 @@ $("#dpCerrar").onclick = () => $("#dPptx").close();
 $("#fPdf2").onchange = (ev) => { $("#dPptx").close(); $("#fPdf").onchange(ev); };
 $("#fPdf").onchange = async (ev) => {
   const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  const dest = P; // si cambias de presentación mientras se lee, el archivo queda en la que elegiste
   if (!/\.pdf$/i.test(f.name) && f.type !== "application/pdf") {
     let msg = "Escena muestra las diapositivas desde un PDF.";
     if (/\.pptx$/i.test(f.name)) {
       try {
         const notas = await notasPptx(f); let k = 0;
-        notas.forEach((t, i) => { if (t) { P.notas[i] = t; k++; } });
-        if (P.nombre === "Presentación sin título") { P.nombre = f.name.replace(/\.pptx$/i, "").replace(/[_-]+/g, " "); $("#pNombre").value = P.nombre; $("#eTitulo").textContent = P.nombre; }
-        await db.guardar(P); if (P.slides.length) slides();
+        notas.forEach((t, i) => { if (t) { dest.notas[i] = t; k++; } });
+        nombrarDesde(dest, f);
+        await guardarAhora(dest); if (dest === P && P.slides.length) slides();
         msg = k ? `Ya copié las notas del orador de ${k} diapositivas de «${f.name}». Ahora guarda esa misma presentación como PDF y súbela: las notas se mantienen.` : `«${f.name}» no tiene notas del orador. Guárdala como PDF y súbela.`;
       } catch { msg = `No pude leer «${f.name}». Guárdala como PDF y súbela.`; }
     } else msg = `«${f.name}» no es un PDF. Guárdalo como PDF y súbelo.`;
@@ -418,26 +465,33 @@ $("#fPdf").onchange = async (ev) => {
   const pr = $("#prog"), bar = pr.firstElementChild; pr.classList.add("ver"); bar.style.width = "0";
   try {
     const { out, links } = await leerPdf(f, bar);
-    P.slides = out; P.links = links;
-    P.notas.length = Math.max(P.notas.length, out.length);
-    if (P.nombre === "Presentación sin título") { P.nombre = f.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " "); $("#pNombre").value = P.nombre; $("#eTitulo").textContent = P.nombre; }
-    await db.guardar(P); slides();
+    dest.slides = out; dest.links = links;
+    dest.notas.length = Math.max(dest.notas.length, out.length);
+    nombrarDesde(dest, f);
+    await guardarAhora(dest); if (dest === P) slides();
     const nl = links.flat().length;
     aviso(`${out.length} diapositivas cargadas` + (nl ? ` con ${nl} enlace${nl === 1 ? "" : "s"}.` : "."));
   } catch (e) { console.error(e); aviso("No se pudo leer el PDF. Prueba exportándolo de nuevo."); }
   setTimeout(() => pr.classList.remove("ver"), 600);
 };
 
+function nombrarDesde(p, f) {
+  if (p.nombre !== "Presentación sin título") return;
+  p.nombre = f.name.replace(/\.(pdf|pptx)$/i, "").replace(/[_-]+/g, " ");
+  if (p === P) { $("#pNombre").value = p.nombre; $("#eTitulo").textContent = p.nombre; }
+}
+
 // ---------- notas desde .pptx ----------
 $("#fPptx").onchange = async (ev) => {
   const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
+  const dest = P;
   try {
     const notas = await notasPptx(f);
     let k = 0;
-    notas.forEach((t, i) => { if (t) { P.notas[i] = t; k++; } });
-    await db.guardar(P); slides();
-    aviso(k ? `Se copiaron las notas de ${k} diapositivas.` : "Ese .pptx no tiene notas del orador.");
-    if (P.slides.length && notas.length !== P.slides.length) aviso(`Atención: el .pptx tiene ${notas.length} diapositivas visibles y el PDF ${P.slides.length}.`);
+    notas.forEach((t, i) => { if (t) { dest.notas[i] = t; k++; } });
+    await guardarAhora(dest); if (dest === P) slides();
+    const copiadas = k ? `Se copiaron las notas de ${k} diapositiva${k === 1 ? "" : "s"}.` : "Ese .pptx no tiene notas del orador.";
+    aviso(dest.slides.length && notas.length !== dest.slides.length ? `${copiadas} Atención: el .pptx tiene ${notas.length} diapositivas visibles y el PDF ${dest.slides.length}.` : copiadas);
   } catch (e) { console.error(e); aviso("No se pudieron leer las notas del .pptx."); }
 };
 async function notasPptx(file) {
@@ -488,29 +542,32 @@ function recursos() {
 const nombreArchivo = (f) => f.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ");
 $("#rPdf").onchange = async (ev) => {
   const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
-  const pr = $("#rProg"), bar = pr.firstElementChild; pr.classList.add("ver"); bar.style.width = "0";
-  try { const { out } = await leerPdf(f, bar); P.recursos.push({ id: uid(8), tipo: "pdf", nombre: nombreArchivo(f), paginas: out }); await db.guardar(P); recursos(); aviso("Documento agregado."); }
+  const dest = P, pr = $("#rProg"), bar = pr.firstElementChild; pr.classList.add("ver"); bar.style.width = "0";
+  try { const { out } = await leerPdf(f, bar); dest.recursos.push({ id: uid(8), tipo: "pdf", nombre: nombreArchivo(f), paginas: out }); await guardarAhora(dest); if (dest === P) recursos(); aviso("Documento agregado."); }
   catch (e) { console.error(e); aviso("No se pudo leer ese PDF."); }
   setTimeout(() => pr.classList.remove("ver"), 600);
 };
 $("#rImg").onchange = async (ev) => {
   const fs = [...ev.target.files]; ev.target.value = ""; if (!fs.length) return;
   P.recursos.push({ id: uid(8), tipo: "imagen", nombre: fs.length === 1 ? nombreArchivo(fs[0]) : "Imágenes", paginas: fs });
-  await db.guardar(P); recursos(); aviso(fs.length === 1 ? "Imagen agregada." : fs.length + " imágenes agregadas como un solo recurso.");
+  await guardarAhora(); recursos(); aviso(fs.length === 1 ? "Imagen agregada." : fs.length + " imágenes agregadas como un solo recurso.");
 };
 $("#rVid").onchange = async (ev) => {
   const f = ev.target.files[0]; ev.target.value = ""; if (!f) return;
   if (f.size > 500 * 1048576) return aviso("El video pesa más de 500 MB. Usa uno más liviano o súbelo a YouTube.");
-  P.recursos.push({ id: uid(8), tipo: "video", nombre: nombreArchivo(f), blob: f });
-  try { await db.guardar(P); recursos(); aviso("Video agregado."); } catch (e) { P.recursos.pop(); aviso("No hay espacio suficiente en el navegador para ese video."); }
+  await guardarYa();
+  const dest = P, r = { id: uid(8), tipo: "video", nombre: nombreArchivo(f), blob: f };
+  dest.recursos.push(r);
+  try { await db.cambiar(dest.id, (g) => fusionar(leido, dest, g)); recursos(); aviso("Video agregado."); }
+  catch (e) { dest.recursos = dest.recursos.filter((x) => x !== r); aviso("No hay espacio suficiente en el navegador para ese video."); }
 };
 $("#rUrlAdd").onclick = async () => {
   let u = $("#rUrl").value.trim(); if (!u) return;
   if (!/^https?:\/\//i.test(u)) u = "https://" + u;
-  try { new URL(u); } catch { return aviso("Ese enlace no es válido."); }
-  const yt = /youtu\.?be/.test(u);
+  u = urlSegura(u); if (!u) return aviso("Ese enlace no es válido.");
+  const yt = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(new URL(u).hostname);
   P.recursos.push({ id: uid(8), tipo: yt ? "youtube" : "web", nombre: yt ? "Video de YouTube" : new URL(u).hostname.replace(/^www\./, ""), url: u });
-  $("#rUrl").value = ""; await db.guardar(P); recursos();
+  $("#rUrl").value = ""; await guardarAhora(); recursos();
 };
 
 // ---------- encuestas ----------
@@ -545,24 +602,24 @@ $("#fImport").onchange = async (ev) => {
   try {
     const z = await JSZip.loadAsync(f), d = JSON.parse(await z.file("escena.json").async("string"));
     if (d.formato !== "escena") throw new Error("formato");
-    const sl = [];
-    for (let i = 1; i <= d.nSlides; i++) sl.push(new Blob([await z.file(`slides/${String(i).padStart(3, "0")}.jpg`).async("uint8array")], { type: "image/jpeg" }));
-    const { formato, version, nSlides, ...p } = d; p.slides = sl;
-    for (const r of p.recursos || []) {
+    const sl = [], nSl = Math.max(0, Math.min(1000, Number(d.nSlides) || 0));
+    for (let i = 1; i <= nSl; i++) sl.push(new Blob([await z.file(`slides/${String(i).padStart(3, "0")}.jpg`).async("uint8array")], { type: "image/jpeg" }));
+    const p = sanear(d); p.slides = sl;
+    for (const r of p.recursos) {
       if (r.nPag) { r.paginas = []; for (let i = 1; i <= r.nPag; i++) r.paginas.push(new Blob([await z.file(`recursos/${r.id}/${String(i).padStart(3, "0")}`).async("uint8array")], { type: r.tipoArchivo || "image/jpeg" })); }
       if (r.tipo === "video") r.blob = new Blob([await z.file(`recursos/${r.id}/video`).async("uint8array")], { type: r.tipoArchivo || "video/mp4" });
       delete r.nPag; delete r.tipoArchivo;
     }
     normalizar(p);
     if (await db.leer(p.id)) p.id = uid(10);
-    await db.guardar(p); aviso("Presentación importada."); location.hash = "#/p/" + p.id;
+    await db.guardar(p); conservar(); aviso("Presentación importada."); location.hash = "#/p/" + p.id;
   } catch (e) { console.error(e); aviso("Ese archivo no es una presentación exportada de Escena."); }
 };
-$("#bDup").onclick = async () => { const c = structuredClone(P); c.id = uid(10); c.nombre = P.nombre + " (copia)"; await db.guardar(c); location.hash = "#/p/" + c.id; };
-$("#bBorrar").onclick = async () => { if (!confirm(`¿Eliminar «${P.nombre}» de este navegador? No se puede deshacer.`)) return; await db.borrar(P.id); location.hash = ""; };
+$("#bDup").onclick = async () => { await guardarYa(); const c = structuredClone(P); c.id = uid(10); c.nombre = P.nombre + " (copia)"; await db.guardar(c); location.hash = "#/p/" + c.id; };
+$("#bBorrar").onclick = async () => { if (!confirm(`¿Eliminar «${P.nombre}» de este navegador? No se puede deshacer.`)) return; clearTimeout(tGuardar); porGuardar = null; await enCurso; await db.borrar(P.id); location.hash = ""; };
 $("#bVolver").onclick = () => (location.hash = "");
 $("#bPresentar").onclick = () => presentar(P);
-$("#bProbar").onclick = () => { if (!P.slides.length) return aviso("Primero sube el PDF."); open("./pantalla.html?id=" + P.id, "_blank"); };
+$("#bProbar").onclick = () => { if (!P.slides.length) return aviso("Primero sube el PDF."); guardarYa(); open("./pantalla.html?id=" + P.id, "_blank"); };
 ruta();
 let pedirInstalar = null;
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); pedirInstalar = e; $("#bInstalar").hidden = false; });

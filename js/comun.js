@@ -3,13 +3,18 @@ export const VERSION = "1.0";
 
 // ---------- Base de datos local (IndexedDB) ----------
 const DB_NAME = "escena", STORE = "presentaciones";
+let conexionDb = null;
 function abrir() {
-  return new Promise((ok, mal) => {
+  return (conexionDb ||= new Promise((ok, mal) => {
     const r = indexedDB.open(DB_NAME, 1);
     r.onupgradeneeded = () => r.result.createObjectStore(STORE, { keyPath: "id" });
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => mal(r.error);
-  });
+    r.onsuccess = () => {
+      r.result.onclose = () => (conexionDb = null);
+      r.result.onversionchange = () => { r.result.close(); conexionDb = null; };
+      ok(r.result);
+    };
+    r.onerror = () => { conexionDb = null; mal(r.error); };
+  }));
 }
 async function tx(modo, fn) {
   const db = await abrir();
@@ -17,13 +22,24 @@ async function tx(modo, fn) {
     const t = db.transaction(STORE, modo), s = t.objectStore(STORE);
     const r = fn(s);
     t.oncomplete = () => ok(r && "result" in r ? r.result : undefined);
-    t.onerror = () => mal(t.error);
+    t.onerror = t.onabort = () => mal(t.error);
   });
 }
 export const db = {
   todas: () => tx("readonly", (s) => s.getAll()),
   leer: (id) => tx("readonly", (s) => s.get(id)),
   guardar: (p) => { p.actualizado = Date.now(); return tx("readwrite", (s) => s.put(p)); },
+  // lee, cambia y guarda en una sola transacción: dos ventanas abiertas no se pisan. fn recibe lo guardado y devuelve lo nuevo.
+  cambiar: async (id, fn) => {
+    const base = await abrir();
+    return new Promise((ok, mal) => {
+      const t = base.transaction(STORE, "readwrite"), s = t.objectStore(STORE), r = s.get(id);
+      let nuevo;
+      r.onsuccess = () => { nuevo = fn(r.result); if (nuevo) { nuevo.actualizado = Date.now(); s.put(nuevo); } };
+      t.oncomplete = () => ok(nuevo);
+      t.onerror = t.onabort = () => mal(t.error);
+    });
+  },
   borrar: (id) => tx("readwrite", (s) => s.delete(id)),
 };
 
@@ -43,6 +59,28 @@ export function nuevaPresentacion(nombre) {
 }
 export function nuevoExpositor(n) {
   return { id: uid(6), nombre: "Expositor " + n, rol: "Expositor", fuente: "remota", push: "esc" + uid(8) };
+}
+
+// Cambia de lugar a un expositor y conserva a quién le toca cada diapositiva
+export function moverExpositor(p, de, a) {
+  if (a < 0 || a >= p.expositores.length || de === a) return;
+  const orden = p.expositores.map((_, i) => i);
+  orden.splice(a, 0, orden.splice(de, 1)[0]);
+  p.expositores = orden.map((i) => p.expositores[i]);
+  p.asignacion = Array.from(p.asignacion, (x) => (x >= 0 ? orden.indexOf(x) : -1));
+}
+
+// Junta lo que se editó aquí con lo que otra ventana guardó mientras tanto (notas y posición de la cámara).
+// base = copia de esos datos tal como estaban la última vez que se leyó o se guardó.
+export const instantanea = (p) => ({ notas: Array.from(p.notas, (n) => n || ""), pos: JSON.stringify(p.camara.pos || null) });
+export function fusionar(base, mia, guardada) {
+  if (!guardada) return mia;
+  const n = Math.max(mia.notas.length, guardada.notas?.length || 0);
+  const notas = [];
+  for (let i = 0; i < n; i++) notas[i] = (mia.notas[i] || "") !== (base.notas[i] || "") ? mia.notas[i] || "" : guardada.notas?.[i] || "";
+  mia.notas = notas;
+  if (JSON.stringify(mia.camara.pos || null) === base.pos) mia.camara.pos = guardada.camara?.pos || null;
+  return mia;
 }
 
 // ---------- Enlaces de VDO.Ninja ----------
@@ -75,7 +113,7 @@ export function geometria(cam, n, activo) {
     // columna derecha de 83,5 % a 98 %
     const alto = (ww) => (ww / asp) * R;
     const disp = 84;
-    while (visibles * (alto(w) + etiqueta) + (visibles - 1) * 2 > disp && w > 4) w -= 0.25;
+    while (visibles * (alto(w) + etiqueta) + (visibles - 1) * 2 > disp && w > 1.5) w -= 0.25;
     const h = alto(w), total = visibles * (h + etiqueta) + (visibles - 1) * 2;
     let y = 8.5 + (80 - total) / 2;
     if (y < 6) y = 6;
@@ -94,7 +132,9 @@ export function geometria(cam, n, activo) {
       cams.push({ x, y, w, h, visible: uno ? i === activo : true, label: { x: x - 3, y: y > 8 ? y - 4.4 : y + h + 1.2, w: w + 6 } });
     }
   } else {
-    const h = (w / asp) * R, m = 2.2;
+    const m = 2.2;
+    while (visibles * (w + 1.5) + 2 * m > 100 && w > 4) w -= 0.25; // con muchas cámaras, que ninguna quede fuera
+    const h = (w / asp) * R;
     const der = cam.esquina.includes("derecha"), abajo = cam.esquina.includes("abajo");
     for (let i = 0; i < n; i++) {
       const k = uno ? 0 : i;
@@ -120,6 +160,41 @@ export function normalizar(p) {
   p.encuestas ||= []; p.metas ||= []; p.recursos ||= []; p.links ||= []; p.notas ||= []; p.asignacion ||= [];
   p.expositores.forEach((e) => { e.fondo ||= "normal"; });
   return p;
+}
+
+// Solo direcciones web: descarta javascript:, data: y similares
+export function urlSegura(u) {
+  try { const x = new URL(String(u)); return x.protocol === "https:" || x.protocol === "http:" ? x.href : ""; } catch { return ""; }
+}
+
+// ---------- Presentaciones importadas: un .zip puede venir de otra persona, así que se revisa campo por campo ----------
+const texto = (t, max, def = "") => (typeof t === "string" ? t.slice(0, max) : def);
+const uno = (v, lista, def) => (lista.includes(v) ? v : def);
+const numero = (v, min, max, def) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Math.max(min, Math.min(max, Number(v))) : def);
+const lista = (v, max) => (Array.isArray(v) ? v.slice(0, max) : []);
+const codigo = (v, n) => (typeof v === "string" && /^\w{4,40}$/.test(v) ? v : uid(n));
+const color = (v, def) => (typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v) ? v : def);
+export function sanear(d) {
+  const b = nuevaPresentacion(), c = d.camara || {}, nExp = Math.max(1, Math.min(12, lista(d.expositores, 12).length));
+  const pos = c.pos && typeof c.pos === "object" ? { x: numero(c.pos.x, 0, 100, 0), y: numero(c.pos.y, 0, 100, 0), w: numero(c.pos.w, 5, 32, 13) } : null;
+  return {
+    id: codigo(d.id, 10), nombre: texto(d.nombre, 200) || b.nombre, texto: texto(d.texto, 300), duracion: numero(d.duracion, 1, 240, 15),
+    creado: numero(d.creado, 0, 1e14, Date.now()), actualizado: Date.now(), slides: [],
+    links: Array.from(lista(d.links, 1000), (l) => lista(l, 200).map((k) => ({ url: urlSegura(k?.url), x: numero(k?.x, 0, 100, 0), y: numero(k?.y, 0, 100, 0), w: numero(k?.w, 0, 100, 0), h: numero(k?.h, 0, 100, 0) })).filter((k) => k.url)),
+    notas: Array.from(lista(d.notas, 1000), (n) => texto(n, 20000)),
+    asignacion: Array.from(lista(d.asignacion, 1000), (a) => (Number.isInteger(a) && a >= 0 && a < nExp ? a : -1)),
+    expositores: lista(d.expositores, 12).length
+      ? lista(d.expositores, 12).map((e, i) => ({ id: codigo(e?.id, 6), nombre: texto(e?.nombre, 120) || "Expositor " + (i + 1), rol: texto(e?.rol, 120), fuente: uno(e?.fuente, ["local", "remota"], "local"), push: codigo(e?.push, 11), fondo: uno(e?.fondo, ["normal", "desenfocado"], "normal") }))
+      : b.expositores,
+    encuestas: lista(d.encuestas, 50).map((q) => ({ id: codigo(q?.id, 8), pregunta: texto(q?.pregunta, 300), opciones: lista(q?.opciones, 8).map((o) => texto(o, 200)).filter(Boolean) })),
+    metas: Array.from(lista(d.metas, 1000), (m) => numero(m, 0, 86400, 0)),
+    recursos: lista(d.recursos, 100).map((r) => ({ id: texto(r?.id, 60), tipo: uno(r?.tipo, ["pdf", "imagen", "video", "youtube", "web"], ""), nombre: texto(r?.nombre, 200) || "Recurso",
+      ...(r?.url !== undefined ? { url: urlSegura(r.url) } : {}), nPag: numero(r?.nPag, 0, 1000, 0), tipoArchivo: /^(image|video)\/[\w.+-]+$/.test(r?.tipoArchivo) && !/svg/i.test(r.tipoArchivo) ? r.tipoArchivo : "" }))
+      .filter((r) => r.tipo && /^\w{1,40}$/.test(r.id) && (!["web", "youtube"].includes(r.tipo) || r.url)),
+    camara: { modo: uno(c.modo, ["uno", "todos", "ninguna"], "uno"), forma: uno(c.forma, ["circulo", "redondeado", "rectangulo"], "circulo"), diseno: uno(c.diseno, ["lado", "superpuesta"], "lado"),
+      esquina: uno(c.esquina, ["abajo-derecha", "abajo-izquierda", "arriba-derecha", "arriba-izquierda"], "abajo-derecha"), tam: uno(c.tam, ["s", "m", "l"], "m"), visible: c.visible !== false, ...(pos ? { pos } : {}) },
+    tema: { fondo: color(d.tema?.fondo, b.tema.fondo), acento: color(d.tema?.acento, b.tema.acento) },
+  };
 }
 
 // ---------- Pizarra: láser, dibujo, formas y texto sobre la diapositiva ----------
@@ -160,6 +235,10 @@ export class Pizarra {
   // compatibilidad: resaltador simple
   trazo(id, x, y) { if (!this.items.has(id)) this.op({ op: "nuevo", it: { id, tipo: "resaltar", color: "#FFD23F", pts: [[x, y]] } }); else this.op({ op: "punto", id, p: [x, y] }); }
   limpiar() { this.op({ op: "limpiar", v: this.vista }); }
+  // para pasar todo lo dibujado a una ventana que se abre después
+  exportar() { return [...this.vistas].filter(([, m]) => m.size).map(([v, m]) => [v, [...m.values()]]); }
+  cargar(datos) { this.vistas = new Map(datos.map(([v, its]) => [v, new Map(its.map((it) => [it.id, it]))])); this.dibujar(); }
+  get vacia() { return ![...this.vistas.values()].some((m) => m.size); }
   // el elemento más cercano a un punto (para el borrador)
   cerca(x, y) {
     const r = this.cont.getBoundingClientRect(), px = (x / 100) * r.width, py = (y / 100) * r.height;
@@ -210,13 +289,14 @@ export function dibujarItems(x, items, W, H) {
 
 // Conecta el mouse sobre «el» con la pizarra. estado() devuelve { herr, color }; enviar(o) manda la operación a la otra ventana.
 export function conectarPizarra(el, piz, estado, enviar) {
-  let actual = null; const propios = [];
+  let actual = null; const historial = []; // cada paso guarda cómo revertirse: { v, id } quita un trazo; { v, items } repone lo borrado
   const aplicar = (o) => { o.v = piz.vista; piz.op(o); enviar(o); };
+  const borrarCerca = (x, y) => { const id = piz.cerca(x, y); if (!id) return; historial.push({ v: piz.vista, items: [piz.items.get(id)] }); aplicar({ op: "borrar", id }); };
   el.addEventListener("pointermove", (ev) => {
     const { herr } = estado(); if (herr === "ninguna") return;
     const [x, y] = pctDe(ev, el);
     if (herr === "laser") { piz.laser(x, y); enviar({ t: "laser", x, y }); return; }
-    if (herr === "borrador" && ev.buttons) { const id = piz.cerca(x, y); if (id) aplicar({ op: "borrar", id }); return; }
+    if (herr === "borrador" && ev.buttons) { borrarCerca(x, y); return; }
     if (!actual) return;
     if (actual.tipo === "lapiz" || actual.tipo === "resaltar") aplicar({ op: "punto", id: actual.id, p: [x, y] });
     else aplicar({ op: "fin", id: actual.id, p: [x, y] });
@@ -225,17 +305,25 @@ export function conectarPizarra(el, piz, estado, enviar) {
   el.addEventListener("pointerdown", (ev) => {
     const { herr, color } = estado(); if (herr === "ninguna" || herr === "laser") return;
     ev.preventDefault(); const [x, y] = pctDe(ev, el);
-    if (herr === "borrador") { const id = piz.cerca(x, y); if (id) aplicar({ op: "borrar", id }); return; }
-    if (herr === "texto") { pedirTexto(el, x, y, (texto) => { const id = uid(6); propios.push(id); aplicar({ op: "nuevo", it: { id, tipo: "texto", color, pts: [[x, y]], texto } }); }); return; }
-    const id = uid(6); propios.push(id);
+    if (herr === "borrador") { borrarCerca(x, y); return; }
+    if (herr === "texto") { pedirTexto(el, x, y, (texto) => { const id = uid(6); historial.push({ v: piz.vista, id }); aplicar({ op: "nuevo", it: { id, tipo: "texto", color, pts: [[x, y]], texto } }); }); return; }
+    const id = uid(6); historial.push({ v: piz.vista, id });
     actual = { id, tipo: herr };
     aplicar({ op: "nuevo", it: { id, tipo: herr, color: herr === "resaltar" && color === "#E53935" ? "#FFD23F" : color, pts: [[x, y]] } });
     if (herr !== "lapiz" && herr !== "resaltar") aplicar({ op: "fin", id, p: [x, y] });
   });
   addEventListener("pointerup", () => (actual = null));
   return {
-    deshacer() { while (propios.length) { const id = propios.pop(); if (piz.items.has(id)) { aplicar({ op: "borrar", id }); return; } } },
-    limpiar() { aplicar({ op: "limpiar" }); },
+    // deshace el último paso de la vista actual, también lo que quitó el borrador o «Borrar todo»
+    deshacer() {
+      for (let k = historial.length - 1; k >= 0; k--) {
+        if (historial[k].v !== piz.vista) continue;
+        const [h] = historial.splice(k, 1);
+        if (h.items) { h.items.forEach((it) => aplicar({ op: "nuevo", it })); return; }
+        if (piz.items.has(h.id)) { aplicar({ op: "borrar", id: h.id }); return; }
+      }
+    },
+    limpiar() { if (!piz.items.size) return; historial.push({ v: piz.vista, items: [...piz.items.values()] }); aplicar({ op: "limpiar" }); },
   };
 }
 function pedirTexto(el, x, y, listo) {
@@ -265,7 +353,7 @@ export const REACCIONES = ["👏", "❤️", "😂", "😮", "👍", "🔥"];
 export async function opcionesPeer() {
   const base = [{ urls: "stun:stun.cloudflare.com:3478" }, { urls: "stun:stun.l.google.com:19302" }];
   try {
-    const r = await fetch("/api/turn", { cache: "no-store" });
+    const r = await fetch("/api/turn", { cache: "no-store", signal: AbortSignal.timeout(6000) });
     const d = await r.json();
     if (d.iceServers?.length) return { debug: 0, config: { iceServers: d.iceServers } };
   } catch {}

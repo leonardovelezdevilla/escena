@@ -52,6 +52,7 @@
   .btn { min-height: 34px; padding: 8px 12px; }
   .btn.osc { background: #223040; color: #e9eef2; border-color: #2e3f51; }
   .btn.osc:hover { background: #2c3e52; }
+  select.osc { width: auto; min-height: 36px; padding: 6px 10px; border-radius: 8px; font: 600 14px "Segoe UI", system-ui, Arial; background: #223040; color: #e9eef2; border: 1px solid #2e3f51; }
   .btn.osc[aria-pressed="true"] { background: var(--acento, #13A89E); border-color: transparent; color: #fff; }
   .btn.rojo[aria-pressed="true"] { background: #c43d2b; }
   .btn:disabled { opacity: .45; }
@@ -107,6 +108,7 @@
   <h1 id="titulo">Presentador</h1>
   <button class="btn osc" id="bCel" type="button">Control desde el celular</button>
   <button class="btn osc" id="bSub" type="button" aria-pressed="false">Subtítulos</button>
+  <select id="subIdioma" class="osc" aria-label="Idioma de los subtítulos" title="Idioma en que vas a hablar"><option value="es-PE">Español</option><option value="en-US">Inglés</option><option value="pt-BR">Portugués</option></select>
   <button class="btn osc rojo" id="bGrabar" type="button" aria-pressed="false">Grabar</button>
   <button class="btn osc" id="bTiempos" type="button">Tiempos</button>
   <button class="btn osc" id="bVerif" type="button">Verificar</button>
@@ -124,6 +126,7 @@
         <p class="etq" id="ahoraEtq" style="margin:0 0 0 auto"></p>
       </div>
       <div class="alerta" id="alerta" role="alert" hidden></div>
+      <div class="alerta" id="alertaRed" role="alert" hidden></div>
       <div class="marco" id="ahora">
         <iframe id="espejo" title="Lo que ve el público" tabindex="-1"></iframe>
         <img id="actual" alt="Mi diapositiva">
@@ -252,7 +255,7 @@ P.recursos.forEach((r) => {
 $("#gRec").hidden = true; // los recursos se eligen en la barra de escenas
 P.encuestas.forEach((q) => {
   const b = document.createElement("button"); b.type = "button"; b.className = "btn osc"; b.dataset.q = q.id; b.textContent = q.pregunta;
-  b.onclick = async () => { S.encuesta = S.encuesta === q.id ? null : q.id; pintar(); enviar(); if (S.encuesta) await asegurarPeer(); enviarResultados(); };
+  b.onclick = async () => { S.encuesta = S.encuesta === q.id ? null : q.id; pintar(); enviar(); enviarResultados(); if (S.encuesta) await conRed(); };
   $("#encuestas").appendChild(b);
 });
 $("#gEnc").hidden = !P.encuestas.length;
@@ -352,7 +355,8 @@ const cerrarOverlay = () => { S.web = null; S.recurso = null; S.video = null; pi
 
 ch.onmessage = ({ data }) => {
   if (data.t === "estado") { Object.assign(S, data.s); P.camara.pos = S.camPos; if (!capStream) S.captura = false; pintar(); pintarCaptura(); aMoviles(); }
-  else if (data.t === "hola-pantalla" || data.t === "hola-espejo") { enviar(); enviarResultados(); }
+  else if (data.t === "hola-pantalla" || data.t === "hola-espejo") { enviar(); enviarResultados(); if (!piz.vacia) ch.postMessage({ t: "pizarra", vistas: piz.exportar() }); } // una ventana recién abierta también ve lo ya dibujado
+  else if (data.t === "pizarra") { if (piz.vacia) piz.cargar(data.vistas); }
   else if (data.t === "conexion") { conexion = data.estados; pintar(); }
   else if (data.t === "latido") { latido = Date.now(); estadoPantalla = data; revisarPantalla(); }
   else if (data.t === "laser") piz.laser(data.x, data.y);
@@ -367,11 +371,11 @@ $("#next").onclick = () => avanzar(1);
 $("#bCam").onclick = () => { S.cams = !S.cams; pintar(); enviar(); };
 $("#bDis").onclick = () => { S.diseno = S.diseno === "lado" ? "superpuesta" : "lado"; pintar(); enviar(); };
 $("#recVolver").onclick = cerrarOverlay;
-$("#bPosReset").onclick = async () => { S.camPos = null; P.camara.pos = null; pintar(); enviar(); const p = await db.leer(id); if (p) { p.camara.pos = null; await db.guardar(p); } };
-$("#bQrPub").onclick = async () => { S.qrPublico = !S.qrPublico; pintar(); enviar(); if (S.qrPublico) await asegurarPeer(); };
+$("#bPosReset").onclick = async () => { S.camPos = null; P.camara.pos = null; pintar(); enviar(); await db.cambiar(id, (p) => { if (p) p.camara.pos = null; return p; }); };
+$("#bQrPub").onclick = async () => { S.qrPublico = !S.qrPublico; pintar(); enviar(); if (S.qrPublico && !(await conRed())) { S.qrPublico = false; pintar(); enviar(); } };
 $("#bLinkPub").onclick = async () => {
   const b = $("#bLinkPub"); b.textContent = "Preparando…";
-  await asegurarPeer();
+  if (!(await conRed())) { b.textContent = "Copiar enlace para el chat"; return; }
   const url = base() + "movil.html#v=" + S.peer;
   const txt = "Escribe tus preguntas o reacciona durante la presentación: " + url;
   try { await navigator.clipboard.writeText(txt); b.textContent = "Enlace copiado: pégalo en el chat"; } catch { prompt("Copia este texto y pégalo en el chat:", txt); b.textContent = "Copiar enlace para el chat"; }
@@ -495,8 +499,24 @@ $("#bEditar").onclick = () => {
   $("#notas").hidden = editando; $("#notasEd").hidden = !editando;
   if (editando) { $("#notasEd").value = P.notas[S.slide] || ""; $("#notasEd").focus(); } else pintar();
 };
-$("#notasEd").oninput = (e) => { P.notas[S.slide] = e.target.value; clearTimeout(tg); tg = setTimeout(() => db.guardar(P), 400); aMoviles(); };
-let fs = Number(localStorage.getItem("escena-fs") || 20);
+// solo se guardan las notas que cambiaste: el resto queda como lo dejó el editor
+const notasPend = new Map();
+function guardarNotas() {
+  clearTimeout(tg); if (!notasPend.size) return;
+  const cambios = [...notasPend]; notasPend.clear();
+  db.cambiar(id, (p) => { if (p) { p.notas ||= []; cambios.forEach(([i, t]) => (p.notas[i] = t)); } return p; })
+    .catch((e) => { console.error(e); cambios.forEach(([i, t]) => notasPend.has(i) || notasPend.set(i, t)); avisoRed("No se pudo guardar la nota. Copia el texto por si acaso."); });
+}
+$("#notasEd").oninput = (e) => { P.notas[S.slide] = e.target.value; notasPend.set(S.slide, e.target.value); clearTimeout(tg); tg = setTimeout(guardarNotas, 400); aMoviles(); };
+addEventListener("pagehide", guardarNotas);
+addEventListener("focus", async () => { // notas que cambiaste en el editor con esta vista abierta
+  const g = await db.leer(id).catch(() => null); if (!g) return;
+  let cambio = false;
+  for (let i = 0; i < N; i++) if (!notasPend.has(i) && (g.notas?.[i] || "") !== (P.notas[i] || "")) { P.notas[i] = g.notas?.[i] || ""; cambio = true; }
+  if (cambio) { pintar(); aMoviles(); }
+});
+document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && guardarNotas());
+let fs = 20; try { fs = Math.max(12, Math.min(40, Number(localStorage.getItem("escena-fs")) || 20)); } catch {}
 const aplicaFs = () => { document.documentElement.style.setProperty("--fs", fs + "px"); try { localStorage.setItem("escena-fs", fs); } catch {} };
 $("#aMas").onclick = () => { fs = Math.min(40, fs + 2); aplicaFs(); };
 $("#aMenos").onclick = () => { fs = Math.max(12, fs - 2); aplicaFs(); };
@@ -540,7 +560,7 @@ if (!SR) { $("#bSub").disabled = true; $("#bSub").title = "Tu navegador no tiene
 $("#bSub").onclick = () => {
   subOn = !subOn; $("#bSub").setAttribute("aria-pressed", String(subOn));
   if (subOn) {
-    rec = new SR(); rec.lang = "es-PE"; rec.continuous = true; rec.interimResults = true;
+    rec = new SR(); rec.lang = $("#subIdioma").value; rec.continuous = true; rec.interimResults = true;
     rec.onresult = (ev) => { const r = ev.results[ev.results.length - 1]; let txt = r[0].transcript.trim(); if (txt.length > 140) txt = "…" + txt.slice(-140); ch.postMessage({ t: "sub", texto: txt }); verSub(txt); };
     rec.onend = () => { if (subOn) try { rec.start(); } catch {} };
     rec.onerror = (e) => { if (e.error === "not-allowed") { subOn = false; $("#bSub").setAttribute("aria-pressed", "false"); alert("Permite el micrófono para usar los subtítulos."); } };
@@ -548,9 +568,20 @@ $("#bSub").onclick = () => {
   } else { rec?.stop(); ch.postMessage({ t: "sub", texto: "" }); verSub(""); }
 };
 
+try { const i = localStorage.getItem("escena-idioma"); if ([...$("#subIdioma").options].some((o) => o.value === i)) $("#subIdioma").value = i; } catch {}
+$("#subIdioma").onchange = () => { try { localStorage.setItem("escena-idioma", $("#subIdioma").value); } catch {} if (subOn) { $("#bSub").click(); setTimeout(() => $("#bSub").click(), 400); } };
+if (!SR) $("#subIdioma").hidden = true;
 function verSub() { /* el espejo de «Lo que ve el público» ya muestra los subtítulos */ }
 
 // ---------- grabar la presentación ----------
+async function archivoTemporal() {
+  try {
+    const dir = await navigator.storage.getDirectory();
+    for await (const n of dir.keys()) if (n.startsWith("grabacion-")) await dir.removeEntry(n).catch(() => {}); // las anteriores ya se descargaron
+    const h = await dir.getFileHandle("grabacion-" + Date.now() + ".webm", { create: true });
+    return { h, w: await h.createWritable() };
+  } catch { return null; }
+}
 let grab = null;
 $("#bGrabar").onclick = async () => {
   if (grab) { grab.rec.stop(); return; }
@@ -562,11 +593,18 @@ $("#bGrabar").onclick = async () => {
     const mezcla = new MediaStream([...pantalla.getVideoTracks(), ...dest.stream.getAudioTracks()]);
     const tipo = ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t));
     const r = new MediaRecorder(mezcla, { mimeType: tipo, videoBitsPerSecond: 4_000_000 }), trozos = [];
-    r.ondataavailable = (e) => e.data.size && trozos.push(e.data);
-    r.onstop = () => {
+    // en una exposición larga el video va al disco del navegador, no a la memoria
+    const disco = await archivoTemporal();
+    let cola = Promise.resolve(), falla = false;
+    r.ondataavailable = (e) => { if (!e.data.size) return;
+      if (disco && !falla) cola = cola.then(() => disco.w.write(e.data)).catch((x) => { console.warn("grabación", x); falla = true; trozos.push(e.data); });
+      else trozos.push(e.data); };
+    r.onstop = async () => {
       [pantalla, mic].forEach((s) => s?.getTracks().forEach((x) => x.stop())); ac.close();
-      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(trozos, { type: "video/webm" }));
-      a.download = P.nombre.replace(/[\\/:*?"<>|]+/g, "") + " - grabación.webm"; a.click();
+      $("#bGrabar").textContent = "Preparando video…";
+      await cola; const partes = [];
+      if (disco) try { await disco.w.close(); partes.push(await disco.h.getFile()); } catch (x) { console.warn("grabación", x); }
+      descargar(new Blob([...partes, ...trozos], { type: "video/webm" }), P.nombre.replace(/[\\/:*?"<>|]+/g, "") + " - grabación.webm");
       grab = null; $("#bGrabar").setAttribute("aria-pressed", "false"); $("#bGrabar").textContent = "Grabar";
     };
     pantalla.getVideoTracks()[0].onended = () => r.state !== "inactive" && r.stop();
@@ -580,19 +618,35 @@ let peer = null, peerListo = null; const conns = new Set(), token = uid(12);
 const votos = {}; // { encuestaId: Map(dispositivo -> opción) }
 function asegurarPeer() {
   if (peerListo) return peerListo;
-  peerListo = new Promise(async (ok) => {
-    peer = new Peer("escena-" + uid(14), await opcionesPeer());
-    peer.on("open", (pid) => { S.peer = pid; enviar(); ok(pid); });
+  S.sinRed = false;
+  peerListo = new Promise(async (ok, mal) => {
+    let abierto = false;
+    const espera = setTimeout(() => fallar("tiempo"), 15000);
+    const fallar = (motivo) => {
+      if (abierto) return; abierto = true; clearTimeout(espera);
+      peerListo = null; S.peer = null; S.sinRed = true; try { peer?.destroy(); } catch {}
+      enviar(); mal(new Error(motivo));
+    };
+    const opciones = await opcionesPeer(); if (abierto) return;
+    peer = new Peer("escena-" + uid(14), opciones);
+    peer.on("error", (e) => fallar(e.type));
+    peer.on("open", (pid) => { if (abierto && S.peer !== pid) return; abierto = true; clearTimeout(espera); S.peer = pid; S.sinRed = false; pintar(); enviar(); ok(pid); });
     peer.on("connection", (c) => {
       c.on("open", () => { conns.add(c); c.send(estadoMovil(false)); });
       c.on("data", (d) => recibir(c, d));
       c.on("close", () => { conns.delete(c); celEstado(); });
     });
-    peer.on("disconnected", () => { try { peer.reconnect(); } catch {} });
+    peer.on("disconnected", () => { if (S.peer && !peer.destroyed) setTimeout(() => { try { peer.reconnect(); } catch {} }, 1500); });
     peer.on("error", (e) => console.warn("peer", e.type));
   });
   return peerListo;
 }
+// para los botones: avisa si no hay conexión en vez de quedarse esperando
+async function conRed() {
+  try { await asegurarPeer(); avisoRed(""); return true; }
+  catch (e) { console.warn("conexión", e.message); avisoRed("No se pudo conectar con el servicio que une los celulares. Revisa tu internet (algunas redes de empresa lo bloquean) y vuelve a pulsar el botón. Todo lo demás sigue funcionando."); return false; }
+}
+function avisoRed(t) { const A = $("#alertaRed"); A.textContent = t; A.hidden = !t; }
 function estadoMovil(control) {
   const q = S.encuesta && P.encuestas.find((x) => x.id === S.encuesta);
   const m = { t: "estado", titulo: P.nombre, encuesta: q ? { id: q.id, pregunta: q.pregunta, opciones: q.opciones } : null };
@@ -617,7 +671,8 @@ function recibir(c, d) {
   } else if (d.t === "voto") {
     const q = P.encuestas.find((x) => x.id === d.enc);
     if (!q || !(d.op >= 0 && d.op < q.opciones.length)) return;
-    (votos[d.enc] ||= new Map()).set(String(d.dev).slice(0, 40), d.op);
+    c.dev ||= String(d.dev || c.peer).slice(0, 40); // cada celular conectado vale un voto, aunque cambie su identificador
+    (votos[d.enc] ||= new Map()).set(c.dev, d.op);
     c.send({ t: "votado", enc: d.enc }); enviarResultados();
   }
 }
@@ -630,11 +685,13 @@ function enviarResultados() {
 const enlaceCel = () => base() + "movil.html#c=" + S.peer + "&k=" + token;
 function celEstado() { const n = [...conns].filter((c) => c.esControl).length; $("#celEstado").textContent = n ? "Celular conectado." : "Esperando que escanees el código…"; }
 $("#bCel").onclick = async () => {
-  $("#qrCel").textContent = "Preparando…"; $("#dCel").showModal();
-  await asegurarPeer(); $("#qrCel").innerHTML = qrSvg(enlaceCel()); celEstado();
+  $("#qrCel").textContent = "Preparando…"; $("#celEstado").textContent = ""; $("#celCopiar").hidden = true; if (!$("#dCel").open) $("#dCel").showModal();
+  if (await conRed()) { $("#qrCel").innerHTML = qrSvg(enlaceCel()); $("#celCopiar").hidden = false; celEstado(); return; }
+  $("#qrCel").textContent = "No se pudo preparar el código. Revisa tu internet; algunas redes de empresa bloquean esta conexión.";
+  $("#celEstado").replaceChildren(btn("Reintentar", () => $("#bCel").click()));
 };
 $("#celCerrar").onclick = () => $("#dCel").close();
-$("#celCopiar").onclick = async () => { await navigator.clipboard.writeText(enlaceCel()); $("#celEstado").textContent = "Enlace copiado."; };
+$("#celCopiar").onclick = async () => { try { await navigator.clipboard.writeText(enlaceCel()); $("#celEstado").textContent = "Enlace copiado."; } catch { prompt("Copia este enlace para tu celular:", enlaceCel()); } };
 
 // ---------- aviso si la ventana compartida no está mostrando lo correcto ----------
 let estadoPantalla = null, vecesSinPintar = 0, abiertaAlgunaVez = false;
@@ -648,7 +705,8 @@ function revisarPantalla() {
     if (vecesSinPintar >= 2) msg = "<b>La ventana compartida está tapada o minimizada y se congeló:</b> el público puede estar viendo una imagen antigua. Déjala visible, o en Meet compártela como <b>pestaña</b> (botón «Abrir como pestaña»).";
     else if (S.captura && estadoPantalla.cap === false) msg = "<b>La ventana compartida no recibe tu pestaña en vivo.</b> Ciérrala y vuelve a abrirla desde esta vista (no desde otro lugar), y luego elige la pestaña otra vez.";
   }
-  A.innerHTML = msg; A.hidden = !msg;
+  if (A.innerHTML !== msg && A.dataset.msg !== msg) { A.innerHTML = msg; A.dataset.msg = msg; } // no repetir el aviso al lector de pantalla
+  A.hidden = !msg;
 }
 setInterval(revisarPantalla, 1500);
 
@@ -685,7 +743,7 @@ const PLAT = {
     "Haz clic dentro de esa ventana y pulsa <b>F</b> para pantalla completa.",
     "Deja esta vista en tu laptop: solo tú ves tus notas y controles."] },
 };
-let plat = localStorage.getItem("escena-plat") || "teams";
+let plat = "teams"; try { plat = localStorage.getItem("escena-plat") || "teams"; } catch {} if (!PLAT[plat]) plat = "teams";
 function pintarPlat() {
   $("#plat").value = plat;
   const enApp = matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: window-controls-overlay)").matches;
@@ -708,16 +766,20 @@ const fila = (estado, texto, detalle, accion) => {
   if (accion) li.appendChild(accion);
   return li;
 };
+let firmaVerif = "";
 function verificar() {
+  const pantallaOk = Date.now() - latido < 5000 || !!(win && !win.closed);
+  // solo se redibuja si algo cambió: antes, cada 1,5 s se perdían el foco y a veces el clic
+  const firma = JSON.stringify([pantallaOk, conexion, micOk, !!micStream, [...conns].some((c) => c.esControl), P.notas]);
+  if (firma === firmaVerif) return; firmaVerif = firma;
   const L = $("#vLista"); L.innerHTML = ""; const faltan = [];
-  const pantallaOk = Date.now() - latido < 5000 || (win && !win.closed);
   if (!pantallaOk) faltan.push("abrir la ventana para compartir");
   L.appendChild(fila(pantallaOk ? "ok" : "mal", "Ventana para compartir abierta", pantallaOk ? "Compártela en tu reunión." : "Es la ventana que verá el público.", pantallaOk ? null : btn("Abrir ventana", () => $("#abrir").click())));
   E.forEach((e, i) => {
     const ok = conexion[i] === true;
     if (!ok) faltan.push("la cámara de " + e.nombre);
     const det = ok ? "Se ve en la pantalla." : e.fuente === "local" ? (pantallaOk ? "Permite el acceso a la cámara en la ventana para compartir, o ciérrala en Teams si la está usando." : "Se activa al abrir la ventana para compartir.") : "Envíale su enlace y que lo abra en su celular o laptop.";
-    L.appendChild(fila(ok ? "ok" : "mal", "Cámara de " + esc(e.nombre), det, ok || e.fuente === "local" ? null : btn("Copiar su enlace", async () => { await navigator.clipboard.writeText(enlaceCamara(e)); })));
+    L.appendChild(fila(ok ? "ok" : "mal", "Cámara de " + esc(e.nombre), det, ok || e.fuente === "local" ? null : btn("Copiar su enlace", async (ev) => { try { await navigator.clipboard.writeText(enlaceCamara(e)); ev.target.textContent = "Enlace copiado"; } catch { prompt("Copia este enlace y envíaselo a " + e.nombre + ":", enlaceCamara(e)); } })));
   });
   const nivel = document.createElement("span"); nivel.className = "nivel"; nivel.innerHTML = "<div></div>";
   const liMic = fila(micOk ? "ok" : "info", "Micrófono", micOk ? "Se escucha bien." : "Recomendado si usarás subtítulos o grabarás. Habla para probarlo.", micStream ? nivel : btn("Probar micrófono", probarMic));
@@ -747,7 +809,7 @@ async function probarMic() {
     loop(); verificar();
   } catch { alert("No se pudo usar el micrófono. Revisa el permiso del navegador."); }
 }
-function abrirVerif() { verificar(); $("#dVerif").showModal(); clearInterval(ivVerif); ivVerif = setInterval(verificar, 1500); }
+function abrirVerif() { firmaVerif = ""; verificar(); $("#dVerif").showModal(); clearInterval(ivVerif); ivVerif = setInterval(verificar, 1500); }
 function cerrarVerif() { $("#dVerif").close(); clearInterval(ivVerif); micStream?.getTracks().forEach((t) => t.stop()); micStream = null; }
 $("#bVerif").onclick = abrirVerif;
 $("#vCerrar").onclick = cerrarVerif;
@@ -780,6 +842,8 @@ addEventListener("keydown", (e) => {
   else if (k.toLowerCase() === "d") herr("lapiz");
   else if (k.toLowerCase() === "e") herr("borrador");
   else if (k.toLowerCase() === "t") herr("texto");
+  else if (k.toLowerCase() === "c" && !sinCam) $("#bCam").click();
+  else if (k.toLowerCase() === "l" && !sinCam) $("#bDis").click();
   else if (k.toLowerCase() === "z") lapiz.deshacer();
   else if (k === "Delete") lapiz.limpiar();
   else if (k.toLowerCase() === "b") { S.pizarra = !S.pizarra; pintar(); enviar(); }
